@@ -6,7 +6,7 @@ Only the latest release of AppCat gets security fixes. AppCat updates itself, so
 
 ## Report a vulnerability
 
-Report it in private through GitHub: open the [Security tab](https://github.com/rmarinsky/AppCat/security/advisories/new) and choose "Report a vulnerability". Do not open a public issue for a security problem.
+Report it in private through the [GitHub vulnerability report form](https://github.com/rmarinsky/AppCat/security/advisories/new). Do not open a public issue for a security problem.
 
 Include the AppCat version, the macOS version, and the steps to reproduce the problem.
 
