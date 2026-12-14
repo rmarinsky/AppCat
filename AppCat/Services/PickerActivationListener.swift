@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
@@ -41,6 +42,10 @@ final class PickerActivationListener {
     var isOptionKeyDown: () -> Bool = {
         CGEventSource.flagsState(.combinedSessionState).contains(.maskAlternate)
     }
+    /// Whether Tab is physically down right now. Injectable so tests don't read the real keyboard.
+    var isTabKeyDown: () -> Bool = {
+        CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_Tab))
+    }
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -50,6 +55,10 @@ final class PickerActivationListener {
     /// link was just opened in) macOS disables the tap and lets events pass unseen. A hold session
     /// that missed its release would stay on screen until the next ⌥Tab, so poll the real state too.
     private var holdReleaseWatchdog: Timer?
+    /// Steps focus while Tab is held. The system autorepeat of a swallowed ⌥Tab does not reliably
+    /// reach the tap, so the listener repeats on its own at the user's key-repeat rate.
+    private var holdTabRepeat: Timer?
+    private var holdTabRepeatDelta = 1
     private var toggleArmed = false
     /// A `KeyboardShortcuts.Recorder` is capturing keys. Stop claiming the toggle shortcut while
     /// it is, otherwise swallowing the combination makes it impossible to ever record over it.
@@ -123,6 +132,7 @@ final class PickerActivationListener {
         holdSessionActive = false
         holdReleaseWatchdog?.invalidate()
         holdReleaseWatchdog = nil
+        stopHoldTabRepeat()
         toggleArmed = false
         serviceTapCounter.reset()
     }
@@ -155,7 +165,11 @@ final class PickerActivationListener {
             ) {
                 return nil
             }
-            if handleHoldTab(keyCode: keyCode, flags: event.flags) {
+            if handleHoldTab(
+                keyCode: keyCode,
+                flags: event.flags,
+                isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            ) {
                 return nil
             }
             if handleServiceKeyDown(keyCode: keyCode, event: event) {
@@ -166,6 +180,7 @@ final class PickerActivationListener {
                 return nil
             }
             if holdSessionActive, keyCode == UInt16(kVK_Tab) {
+                stopHoldTabRepeat()
                 return nil
             }
         case .flagsChanged:
@@ -217,18 +232,50 @@ final class PickerActivationListener {
         return true
     }
 
-    private func handleHoldTab(keyCode: UInt16, flags: CGEventFlags) -> Bool {
+    private func handleHoldTab(keyCode: UInt16, flags: CGEventFlags, isAutorepeat: Bool) -> Bool {
         guard settings.mode == .holdOptionTab else { return false }
         guard keyCode == UInt16(kVK_Tab), flags.contains(.maskAlternate) else { return false }
         guard flags.intersection([.maskCommand, .maskControl]).isEmpty else { return false }
+        // The repeat timer owns held-Tab stepping; a system autorepeat would step twice.
+        if isAutorepeat, holdSessionActive { return true }
 
         holdSessionActive = true
         startHoldReleaseWatchdog()
         let delta = flags.contains(.maskShift) ? -1 : 1
+        holdTabRepeatDelta = delta
         emitCallback { [onHoldStep] in
             onHoldStep?(delta)
         }
+        startHoldTabRepeat()
         return true
+    }
+
+    private func startHoldTabRepeat() {
+        stopHoldTabRepeat()
+        guard !deliversCallbacksSynchronouslyForTesting else { return }
+        let timer = Timer(timeInterval: NSEvent.keyRepeatInterval, repeats: true) { [weak self] _ in
+            self?.holdTabRepeatTick()
+        }
+        timer.fireDate = Date().addingTimeInterval(NSEvent.keyRepeatDelay)
+        RunLoop.main.add(timer, forMode: .common)
+        holdTabRepeat = timer
+    }
+
+    private func stopHoldTabRepeat() {
+        holdTabRepeat?.invalidate()
+        holdTabRepeat = nil
+    }
+
+    /// One repeat step while Tab stays held. Stops itself if the Tab release was never delivered.
+    func holdTabRepeatTick() {
+        guard holdSessionActive, isTabKeyDown() else {
+            stopHoldTabRepeat()
+            return
+        }
+        let delta = holdTabRepeatDelta
+        emitCallback { [onHoldStep] in
+            onHoldStep?(delta)
+        }
     }
 
     private func handleHoldFlagsChanged(_ flags: CGEventFlags) {
@@ -253,6 +300,7 @@ final class PickerActivationListener {
 
     private func endHoldSession() {
         holdSessionActive = false
+        stopHoldTabRepeat()
         holdReleaseWatchdog?.invalidate()
         holdReleaseWatchdog = nil
         emitCallback { [onHoldRelease] in
