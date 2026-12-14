@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import os
 
@@ -202,6 +203,7 @@ final class PickerCoordinator {
             }
             if shouldRecordManualSwitch, didActivate {
                 statsManager?.recordManualPickerSwitch(targetID: windowTarget?.instanceTrackingID ?? browser.id)
+                moveCursorToActivatedApp(bundleID: browser.id, windowTarget: windowTarget)
             }
             return
         }
@@ -241,6 +243,13 @@ final class PickerCoordinator {
         }
     }
 
+    private func moveCursorToActivatedApp(bundleID: String, windowTarget: AppWindowTarget?) {
+        guard let pid = windowTarget?.pid
+            ?? NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier
+        else { return }
+        CursorFollower.moveToFocus(ofPID: pid)
+    }
+
     func openURL(
         with app: InstalledApp,
         windowTarget: AppWindowTarget? = nil,
@@ -274,6 +283,7 @@ final class PickerCoordinator {
             }
             if shouldRecordManualSwitch, didActivate {
                 statsManager?.recordManualPickerSwitch(targetID: windowTarget?.instanceTrackingID ?? app.id)
+                moveCursorToActivatedApp(bundleID: app.id, windowTarget: windowTarget)
             }
             return
         }

@@ -74,6 +74,50 @@ final class TeamsAccountsTests: XCTestCase {
         XCTAssertEqual(accountTiles.map(\.switcherSubtitle), ["onceforall", "intellias"])
     }
 
+    @MainActor
+    func testMostRecentTeamsAccountFollowsTheCall() throws {
+        let teams = makeApp(id: TeamsAccounts.bundleID, displayName: "Microsoft Teams")
+        let editor = makeApp(id: "test.editor", displayName: "Editor")
+        let notes = makeApp(id: "test.notes", displayName: "Notes")
+        let browser = makeApp(id: "test.browser", displayName: "Browser")
+        let teamsWindows = TeamsAccounts.addingAccountTargets(
+            to: [
+                AppWindowTarget(bundleID: teams.id, title: mainTitle, index: 0),
+                AppWindowTarget(bundleID: teams.id, title: callTitle, index: 1),
+            ],
+            accounts: [.init(email: "roman.marinskyi@intellias.com", isActive: false)]
+        )
+        let ids = [teams.id, editor.id, notes.id, browser.id]
+
+        let items = PickerItem.items(
+            for: nil,
+            pickerBrowsers: [],
+            allBrowsers: [],
+            apps: [teams, editor, notes, browser],
+            appUsage: [:],
+            runningBundleIDs: Set(ids),
+            windowsByAppID: [
+                teams.id: teamsWindows,
+                editor.id: [AppWindowTarget(bundleID: editor.id, title: "Editor", index: 0)],
+                notes.id: [AppWindowTarget(bundleID: notes.id, title: "Notes", index: 0)],
+                browser.id: [AppWindowTarget(bundleID: browser.id, title: "Browser", index: 0)],
+            ],
+            windowActivationRanks: [
+                WindowActivationKey.app(editor.id): 5,
+                WindowActivationKey.app(notes.id): 4,
+                WindowActivationKey.app(browser.id): 3,
+                WindowActivationKey.window(bundleID: teams.id, title: "roman.marinskyi@intellias.com"): 2,
+                WindowActivationKey.window(bundleID: teams.id, title: mainTitle): 1,
+            ],
+            regularBundleIDs: Set(ids)
+        )
+
+        XCTAssertEqual(items[0].app?.id, editor.id)
+        XCTAssertEqual(items[1].teamsTile, .call)
+        XCTAssertEqual(items[2].teamsTile, .account(email: "roman.marinskyi@intellias.com"))
+        XCTAssertEqual(items[3].app?.id, notes.id)
+    }
+
     private func makeApp(id: String, displayName: String) -> InstalledApp {
         InstalledApp(
             id: id,
