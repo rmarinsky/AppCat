@@ -736,7 +736,10 @@ final class SmokeTests: XCTestCase {
         let listener = PickerActivationListener()
         var steps: [Int] = []
         var tabDown = true
+        var shiftDown = true
         listener.isTabKeyDown = { tabDown }
+        listener.isOptionKeyDown = { true }
+        listener.isShiftKeyDown = { shiftDown }
         listener.onHoldStep = { steps.append($0) }
         listener.configureForDirectHandleTesting(settings: PickerActivationSettings(
             mode: .holdOptionTab,
@@ -757,11 +760,12 @@ final class SmokeTests: XCTestCase {
         XCTAssertNil(listener.handle(type: .keyDown, event: autorepeat))
 
         listener.holdTabRepeatTick()
+        shiftDown = false
         listener.holdTabRepeatTick()
         tabDown = false
         listener.holdTabRepeatTick()
 
-        XCTAssertEqual(steps, [-1, -1, -1])
+        XCTAssertEqual(steps, [-1, -1, 1])
     }
 
     func testToggleShortcutIsSwallowedAndFiresOnKeyDown() throws {

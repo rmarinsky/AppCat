@@ -46,6 +46,10 @@ final class PickerActivationListener {
     var isTabKeyDown: () -> Bool = {
         CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_Tab))
     }
+    /// Whether Shift is physically down right now, so a held Tab reverses when Shift is pressed.
+    var isShiftKeyDown: () -> Bool = {
+        CGEventSource.flagsState(.combinedSessionState).contains(.maskShift)
+    }
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -58,7 +62,6 @@ final class PickerActivationListener {
     /// Steps focus while Tab is held. The system autorepeat of a swallowed ⌥Tab does not reliably
     /// reach the tap, so the listener repeats on its own at the user's key-repeat rate.
     private var holdTabRepeat: Timer?
-    private var holdTabRepeatDelta = 1
     private var toggleArmed = false
     /// A `KeyboardShortcuts.Recorder` is capturing keys. Stop claiming the toggle shortcut while
     /// it is, otherwise swallowing the combination makes it impossible to ever record over it.
@@ -242,7 +245,6 @@ final class PickerActivationListener {
         holdSessionActive = true
         startHoldReleaseWatchdog()
         let delta = flags.contains(.maskShift) ? -1 : 1
-        holdTabRepeatDelta = delta
         emitCallback { [onHoldStep] in
             onHoldStep?(delta)
         }
@@ -268,11 +270,11 @@ final class PickerActivationListener {
 
     /// One repeat step while Tab stays held. Stops itself if the Tab release was never delivered.
     func holdTabRepeatTick() {
-        guard holdSessionActive, isTabKeyDown() else {
+        guard holdSessionActive, isTabKeyDown(), isOptionKeyDown() else {
             stopHoldTabRepeat()
             return
         }
-        let delta = holdTabRepeatDelta
+        let delta = isShiftKeyDown() ? -1 : 1
         emitCallback { [onHoldStep] in
             onHoldStep?(delta)
         }
