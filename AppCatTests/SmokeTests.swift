@@ -732,6 +732,42 @@ final class SmokeTests: XCTestCase {
         wait(for: [release], timeout: 1)
     }
 
+    func testHoldShiftOptionTabRepeatsWhileTabIsHeld() throws {
+        let listener = PickerActivationListener()
+        var steps: [Int] = []
+        var tabDown = true
+        var shiftDown = true
+        listener.isTabKeyDown = { tabDown }
+        listener.isOptionKeyDown = { true }
+        listener.isShiftKeyDown = { shiftDown }
+        listener.onHoldStep = { steps.append($0) }
+        listener.configureForDirectHandleTesting(settings: PickerActivationSettings(
+            mode: .holdOptionTab,
+            serviceKey: .off,
+            serviceTapCount: .two,
+            serviceTapInterval: 0.45
+        ))
+        defer { listener.stop() }
+
+        let press = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true))
+        press.flags = [.maskAlternate, .maskShift]
+        XCTAssertNil(listener.handle(type: .keyDown, event: press))
+
+        // A system autorepeat is swallowed without a second step: the repeat tick owns repeats.
+        let autorepeat = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true))
+        autorepeat.flags = [.maskAlternate, .maskShift]
+        autorepeat.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        XCTAssertNil(listener.handle(type: .keyDown, event: autorepeat))
+
+        listener.holdTabRepeatTick()
+        shiftDown = false
+        listener.holdTabRepeatTick()
+        tabDown = false
+        listener.holdTabRepeatTick()
+
+        XCTAssertEqual(steps, [-1, -1, 1])
+    }
+
     func testToggleShortcutIsSwallowedAndFiresOnKeyDown() throws {
         let listener = PickerActivationListener()
         let fired = expectation(description: "Toggle shortcut opens the picker")

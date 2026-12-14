@@ -22,7 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let windowActivationTracker = WindowActivationTracker()
     lazy var appActivityMonitor = AppActivityMonitor(
         appState: appState,
-        activationTracker: windowActivationTracker
+        activationTracker: windowActivationTracker,
+        observesAppWindows: true
     )
     let pickerActivationListener = PickerActivationListener()
     private var mainWindowController: MainWindowController?

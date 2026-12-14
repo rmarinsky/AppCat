@@ -41,11 +41,14 @@ final class AppActivityMonitor {
     /// Records the most-recently-used window order the app switcher ranks by. Optional so the
     /// existing test constructions of this monitor keep working without one.
     private weak var activationTracker: WindowActivationTracker?
+    /// Set only in the app: tests drive the monitor without observing real processes.
+    private var windowChangeObserver: WindowChangeObserver?
 
     init(
         appState: AppState,
         windowPollInterval: UInt64 = 5_000_000_000,
         activationTracker: WindowActivationTracker? = nil,
+        observesAppWindows: Bool = false,
         enumerateWindows: @escaping @Sendable () -> [String: [AppWindowTarget]] = {
             WindowEnumerator.isTrusted ? WindowEnumerator.runningWindows() : [:]
         }
@@ -54,6 +57,11 @@ final class AppActivityMonitor {
         self.windowPollInterval = windowPollInterval
         self.activationTracker = activationTracker
         self.enumerateWindows = enumerateWindows
+        if observesAppWindows {
+            windowChangeObserver = WindowChangeObserver { [weak self] in
+                self?.scheduleWindowRefresh(after: self?.windowRefreshDebounce ?? 0)
+            }
+        }
     }
 
     func start() {
@@ -83,6 +91,7 @@ final class AppActivityMonitor {
         windowPollingTask = nil
         appListRefreshTask?.cancel()
         appListRefreshTask = nil
+        windowChangeObserver?.removeAll()
     }
 
     func refreshRunningApplications() {
@@ -128,6 +137,11 @@ final class AppActivityMonitor {
                 .filter { $0.activationPolicy == .regular }
                 .compactMap(\.bundleIdentifier)
         )
+        windowChangeObserver?.sync(pids: Set(
+            runningApplications
+                .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != mainBundleID }
+                .map(\.processIdentifier)
+        ))
         let frontmostApplication = NSWorkspace.shared.frontmostApplication
         appState.frontmostAppBundleID = frontmostApplication?.bundleIdentifier
         appState.appActivityUpdatedAt = Date()

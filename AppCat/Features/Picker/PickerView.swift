@@ -542,11 +542,17 @@ struct PickerItem: Identifiable {
 
     /// While a Teams call is open, its window sits right after the current window (index 1), so a
     /// quick ⌥Tab from anywhere returns to the call. A call that is already in front stays first.
+    /// The most recently used Teams account (its chat) follows the call, unless it is in front.
     static func withTeamsCallSecond(_ items: [PickerItem]) -> [PickerItem] {
-        guard let callIndex = items.firstIndex(where: { $0.teamsTile == .call }), callIndex > 1 else { return items }
+        guard var callIndex = items.firstIndex(where: { $0.teamsTile == .call }) else { return items }
         var reordered = items
-        let call = reordered.remove(at: callIndex)
-        reordered.insert(call, at: 1)
+        if callIndex > 1 {
+            reordered.insert(reordered.remove(at: callIndex), at: 1)
+            callIndex = 1
+        }
+        let isAccount: (PickerItem) -> Bool = { if case .account = $0.teamsTile { true } else { false } }
+        guard let chatIndex = reordered.firstIndex(where: isAccount), chatIndex > callIndex + 1 else { return reordered }
+        reordered.insert(reordered.remove(at: chatIndex), at: callIndex + 1)
         return reordered
     }
 
