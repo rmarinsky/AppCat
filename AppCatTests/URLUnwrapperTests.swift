@@ -241,4 +241,15 @@ final class URLUnwrapperTests: XCTestCase {
         let login = "https://login.microsoftonline.com/common/oauth2/authorize?client_id=abc&SAMLRequest=notbase64"
         XCTAssertEqual(unwrap(login), login)
     }
+
+    func testOversizedSAMLRequestIsNotInflated() throws {
+        let xml = #"<a AssertionConsumerServiceURL="https://sso.example.com/sso"/>"# + String(repeating: " ", count: 50_000_000)
+        let packed = try (Data(xml.utf8) as NSData).compressed(using: .zlib) as Data
+        XCTAssertGreaterThan(packed.base64EncodedString().count, 8192)
+        var comps = URLComponents(string: "https://login.microsoftonline.com/t/saml2")!
+        comps.queryItems = [URLQueryItem(name: "SAMLRequest", value: packed.base64EncodedString())]
+        comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let login = comps.url!
+        XCTAssertEqual(URLUnwrapper.unwrap(login), login)
+    }
 }

@@ -158,7 +158,8 @@ enum URLUnwrapper {
     /// SAML redirect binding: `SAMLRequest` is a base64, raw-deflate XML document whose
     /// `AssertionConsumerServiceURL` is the service that asked for the sign-in.
     private static func samlConsumerURL(_ url: URL) -> String? {
-        guard let request = queryParamExtractor(["SAMLRequest"])(url),
+        // A real request is 1–2 KB; the cap keeps a crafted link from inflating to gigabytes.
+        guard let request = queryParamExtractor(["SAMLRequest"])(url), request.count <= 8192,
               let packed = Data(base64Encoded: request),
               let xml = try? (packed as NSData).decompressed(using: .zlib) as Data,
               let text = String(data: xml, encoding: .utf8),
