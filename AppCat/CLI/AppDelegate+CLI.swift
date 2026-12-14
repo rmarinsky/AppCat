@@ -14,9 +14,11 @@ extension AppDelegate {
         guard let info = notification.userInfo as? [String: String], let id = info["id"],
               handledCLIRequestIDs.insert(id).inserted
         else { return }
-        let result: Result<String, CLIError> = info["command"] == "open"
-            ? openFromCLI(info)
-            : .failure(CLIError(message: "unknown command"))
+        let result: Result<String, CLIError> = switch info["command"] {
+        case "open": openFromCLI(info)
+        case "history-delete": deleteHistoryFromCLI(info["ids"] ?? "")
+        default: .failure(CLIError(message: "unknown command"))
+        }
         let (ok, message) = switch result {
         case let .success(message): ("1", message)
         case let .failure(error): ("0", error.message)
@@ -47,10 +49,13 @@ extension AppDelegate {
             guard let app = appState.apps.first(where: { Self.matches(key, $0.id, $0.displayName) }) else {
                 return .failure(CLIError(message: "no app matches \(key)"))
             }
-            guard appState.canRouteToNativeApp(app.id) else {
-                return .failure(CLIError(message: "\(app.displayName) is hidden or cannot open links"))
+            let target = normalizeIncomingURL(url)
+            guard [target.displayURL, target.launchURL].allSatisfy({
+                AppDefinition.allowsNativeApp(for: $0, targetBundleID: app.id, sourceBundleIDs: [])
+            }) else {
+                return .failure(CLIError(message: "\(app.displayName) cannot open this link"))
             }
-            preparePendingOpen(url)
+            preparePendingOpen(target)
             pickerCoordinator.openURL(with: app, state: appState, source: .cli)
             return .success("opened in \(app.displayName)")
         }
@@ -61,6 +66,10 @@ extension AppDelegate {
         guard let browser = appState.browsers.first(where: { Self.matches(key, $0.id, $0.displayName) }) else {
             return .failure(CLIError(message: "no browser matches \(key)"))
         }
+        let privateMode = info["private"] == "1"
+        if privateMode, !browser.supportsPrivateMode {
+            return .failure(CLIError(message: "\(browser.displayName) has no private mode AppCat can open"))
+        }
         var profile: BrowserProfile?
         if let profileKey = info["profile"] {
             profile = browser.profiles.first { Self.matches(profileKey, $0.directoryName, $0.displayName, $0.email ?? "") }
@@ -68,10 +77,10 @@ extension AppDelegate {
                 return .failure(CLIError(message: "no profile of \(browser.displayName) matches \(profileKey)"))
             }
         }
-        preparePendingOpen(url)
+        preparePendingOpen(normalizeIncomingURL(url))
         pickerCoordinator.openURL(
             with: browser,
-            mode: info["private"] == "1" ? .privateMode : .normal,
+            mode: privateMode ? .privateMode : .normal,
             profile: profile,
             state: appState,
             source: .cli
@@ -79,10 +88,23 @@ extension AppDelegate {
         return .success("opened in \(browser.displayName)" + (profile.map { " / \($0.displayName)" } ?? ""))
     }
 
-    private func preparePendingOpen(_ url: URL) {
+    private func preparePendingOpen(_ target: (displayURL: URL, launchURL: URL)) {
         prepareForIncomingRouting()
         appState.pickerInvocationSource = .linkRouting
-        appState.setPendingOpen(displayURLs: [url], launchURLs: [url])
+        appState.setPendingOpen(displayURLs: [target.displayURL], launchURLs: [target.launchURL])
+    }
+
+    /// `ids` is a comma list of entry ids, or `*` for all history.
+    private func deleteHistoryFromCLI(_ ids: String) -> Result<String, CLIError> {
+        let before = appState.history.count
+        if ids == "*" {
+            historyManager.clearAll(state: appState)
+        } else {
+            let wanted = Set(ids.split(separator: ",").map { $0.lowercased() })
+            let matched = Set(appState.history.map(\.id).filter { wanted.contains($0.uuidString.lowercased()) })
+            historyManager.delete(ids: matched, state: appState)
+        }
+        return .success(String(before - appState.history.count))
     }
 
     private static func matches(_ key: String, _ candidates: String...) -> Bool {

@@ -60,7 +60,7 @@ final class StatsManager {
         case .pickerClick:
             entry.pickerClickCount += 1
         case .cli:
-            return
+            break
         }
         entry.secondsSaved += Int(source.secondsSaved)
         if profileTargeted { entry.secondsSaved += Int(TimeSavedConstants.profileRouteBonus) }

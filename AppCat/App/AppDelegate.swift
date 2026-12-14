@@ -604,7 +604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         handleIncomingURLs(request.urls, sourceBundleIDs: request.sourceBundleIDs)
     }
 
-    private func normalizeIncomingURL(_ rawURL: URL) -> (displayURL: URL, launchURL: URL) {
+    func normalizeIncomingURL(_ rawURL: URL) -> (displayURL: URL, launchURL: URL) {
         let shortcutURL = FileShortcutResolver.resolve(rawURL)
         let displayURL = URLUnwrapper.unwrap(shortcutURL)
         let launchURL = shortcutURL == rawURL ? rawURL : shortcutURL

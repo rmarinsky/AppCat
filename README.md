@@ -163,13 +163,14 @@ Menu bar icon → the main window has these tabs:
 The app binary is also the `appcat` command. Link it once:
 
 ```bash
-ln -s /Applications/AppCat.app/Contents/MacOS/AppCat ~/.local/bin/appcat   # any folder on PATH
+mkdir -p ~/.local/bin   # make sure this folder is on PATH
+ln -s /Applications/AppCat.app/Contents/MacOS/AppCat ~/.local/bin/appcat
 ```
 
 Output is JSON, so scripts and AI agents can read and change everything the settings window shows:
 
 ```bash
-appcat open https://github.com --browser Chrome --profile Work   # or --private, or --app Slack
+appcat open https://github.com --browser Chrome --profile Work   # add --private, or use --app Slack
 appcat history --since 2026-12-01 --domain github.com
 appcat rules add --pattern github.com --target Chrome --profile Work
 appcat rules test https://github.com/x                            # which rule matches

@@ -150,8 +150,8 @@ enum AppCatCLI {
         payload["profile"] = args.options["profile"]
         payload["app"] = args.options["app"]
         if args.flags.contains("private") { payload["private"] = "1" }
-        if payload["profile"] != nil, payload["browser"] == nil {
-            throw CLIError(message: "--profile needs --browser")
+        if payload["browser"] == nil, payload["profile"] != nil || payload["private"] != nil {
+            throw CLIError(message: "--profile and --private need --browser")
         }
         let reply = try sendToApp(payload)
         guard reply["ok"] == "1" else { throw CLIError(message: reply["message"] ?? "failed") }
@@ -191,23 +191,17 @@ enum AppCatCLI {
     // MARK: - history
 
     private static func history(_ args: CLIArguments) throws -> String {
-        let storage = HistoryStorage.shared
-        var entries = storage.load()
+        var entries = HistoryStorage.shared.load()
         switch args.positional.first {
-        case "delete":
-            let ids = Set(args.positional.dropFirst().map { $0.lowercased() })
-            guard !ids.isEmpty else { throw CLIError(message: "usage: appcat history delete <id>...") }
-            let before = entries.count
-            entries.removeAll { ids.contains($0.id.uuidString.lowercased()) }
-            storage.save(entries)
-            storage.flush()
-            notifyChanged("history")
-            return json(["deleted": before - entries.count])
-        case "clear":
-            storage.save([])
-            storage.flush()
-            notifyChanged("history")
-            return json(["deleted": entries.count])
+        case "delete", "clear":
+            // The running app owns history writes, so a link it records meanwhile is kept.
+            let ids = args.positional.dropFirst().joined(separator: ",")
+            if args.positional.first == "delete", ids.isEmpty {
+                throw CLIError(message: "usage: appcat history delete <id>...")
+            }
+            let reply = try sendToApp(["command": "history-delete", "ids": args.positional.first == "clear" ? "*" : ids])
+            guard reply["ok"] == "1" else { throw CLIError(message: reply["message"] ?? "failed") }
+            return json(["deleted": Int(reply["message"] ?? "") ?? 0])
         case nil:
             break
         case let other?:
@@ -251,7 +245,9 @@ enum AppCatCLI {
             return try encode(rules)
         case "test":
             guard let text = words.first, let url = URL(string: text) else { throw CLIError(message: "usage: appcat rules test <url>") }
-            guard let rule = URLRuleMatcher().findMatchingRule(for: url, rules: rules) else { return "null" }
+            // Same display URL that routing matches: shortcut files resolved, wrappers unwrapped.
+            let routedURL = URLUnwrapper.unwrap(FileShortcutResolver.resolve(url))
+            guard let rule = URLRuleMatcher().findMatchingRule(for: routedURL, rules: rules) else { return "null" }
             return try encode(rule)
         case "add":
             guard let pattern = args.options["pattern"], let target = args.options["target"] else {
@@ -284,21 +280,21 @@ enum AppCatCLI {
                 throw CLIError(message: "no browser or app matches \(target); see `appcat browsers` and `appcat apps`")
             }
             rules.append(rule)
-            RulesStorage.shared.save(rules)
+            try writeJSON(rules, to: ConfigDirectory.rules)
             notifyChanged("rules")
             return try encode(rule)
         case "set":
             guard let key = words.first else { throw CLIError(message: "usage: appcat rules set <id> key=value...") }
             let id = try ruleID(key, in: rules)
             let patched: [URLRule] = try patch(rules, id: id.uuidString, assignments: Array(words.dropFirst()))
-            RulesStorage.shared.save(patched)
+            try writeJSON(patched, to: ConfigDirectory.rules)
             notifyChanged("rules")
             return try encode(patched.first { $0.id == id })
         case "remove":
             guard !words.isEmpty else { throw CLIError(message: "usage: appcat rules remove <id>...") }
             let ids = try Set(words.map { try ruleID($0, in: rules) })
             rules.removeAll { ids.contains($0.id) }
-            RulesStorage.shared.save(rules)
+            try writeJSON(rules, to: ConfigDirectory.rules)
             notifyChanged("rules")
             return json(["deleted": ids.count])
         case let other?:
@@ -447,7 +443,7 @@ enum AppCatCLI {
                 storage.pickerServiceTapCount = value
             },
             "pickerScale": Setting(get: { storage.pickerScale }) {
-                guard let value = Double($0) else { throw CLIError(message: "use a number from \(PickerScale.minimum) to \(PickerScale.maximum)") }
+                guard let value = Double($0), value.isFinite else { throw CLIError(message: "use a number from \(PickerScale.minimum) to \(PickerScale.maximum)") }
                 storage.pickerScale = value
             },
             "recentLinksCount": Setting(get: { storage.recentLinksCount }) {
