@@ -174,6 +174,13 @@ final class AppState {
     init(appUsageStore: AppUsageFileStore = .usage) {
         self.appUsageStore = appUsageStore
         SettingsStorage.shared.applyLanguagePreference()
+        loadSettings()
+        appUsage = appUsageStore.load()
+        Log.app.debug("AppState initialized")
+    }
+
+    /// Reads every stored setting; also called when `appcat settings set` changed one.
+    func loadSettings() {
         lastOpenedURL = SettingsStorage.shared.lastURL
         recentLinksCount = SettingsStorage.shared.recentLinksCount
         pickerLayout = .horizontal
@@ -186,10 +193,8 @@ final class AppState {
         pickerServiceTapInterval = SettingsStorage.shared.pickerServiceTapInterval
         hiddenPickerAppIDs = SettingsStorage.shared.hiddenPickerAppIDs
         appLanguage = SettingsStorage.shared.appLanguage
-        appUsage = appUsageStore.load()
         showWindowlessApps = SettingsStorage.shared.showWindowlessApps
         showBackgroundApps = SettingsStorage.shared.showBackgroundApps
-        Log.app.debug("AppState initialized")
     }
 
     var pendingDisplayURLs: [URL] {

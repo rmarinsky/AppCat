@@ -51,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// them until launch configuration is ready, then flush.
     private var isLaunchConfigured = false
     private var bufferedLaunchRequests: [(urls: [URL], sourceBundleIDs: Set<String>)] = []
+    /// `appcat` re-posts a request until answered; each id is handled once.
+    var handledCLIRequestIDs = Set<String>()
 
     override init() {
         super.init()
@@ -188,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launch configuration is ready — release any URLs that arrived during launch.
         isLaunchConfigured = true
         flushBufferedLaunchURLs()
+        startCLIListener()
 
         // Pre-build the picker panel + SwiftUI hierarchy so the first link click doesn't pay
         // view-graph construction. Deferred so it never competes with launch URL handling.
@@ -506,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return [bundleID]
     }
 
-    private func handleIncomingURLs(_ rawURLs: [URL], sourceBundleIDs: Set<String> = []) {
+    func handleIncomingURLs(_ rawURLs: [URL], sourceBundleIDs: Set<String> = []) {
         #if DEV_BUILD
             pickerCoordinator.diagnostics?.record("routing.received", detail: "count=\(rawURLs.count)")
         #endif

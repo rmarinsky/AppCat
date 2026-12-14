@@ -158,6 +158,31 @@ Menu bar icon → the main window has these tabs:
 - **Shortcuts** — global hotkeys + the picker key reference.
 - **About** — version, links, update check.
 
+## 🖥️ Command line
+
+The app binary is also the `appcat` command. Link it once:
+
+```bash
+ln -s /Applications/AppCat.app/Contents/MacOS/AppCat ~/.local/bin/appcat   # any folder on PATH
+```
+
+Output is JSON, so scripts and AI agents can read and change everything the settings window shows:
+
+```bash
+appcat open https://github.com --browser Chrome --profile Work   # or --private, or --app Slack
+appcat history --since 2026-12-01 --domain github.com
+appcat rules add --pattern github.com --target Chrome --profile Work
+appcat rules test https://github.com/x                            # which rule matches
+appcat rules set <id> isEnabled=false
+appcat browsers set chrome hotkey=c profileVisibility.Default=false
+appcat settings set pickerActivationMode holdOptionTab
+appcat stats
+appcat help                                                       # every command and key
+```
+
+Changes apply to the running AppCat at once. `appcat open` starts AppCat when it is not running.
+Recording keyboard shortcuts and choosing the default browser stay in the app.
+
 ---
 
 ## 📦 Build from Source
