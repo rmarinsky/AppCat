@@ -34,6 +34,18 @@ final class StatsManagerTests: XCTestCase {
         XCTAssertEqual(stats.secondsSaved, 19)
     }
 
+    func testCLIOpenKeepsTheDayAndClaimsNoTime() {
+        let manager = StatsManager(storage: FakeStatsStorage())
+        let date = Date()
+
+        manager.record(.pickerClick, at: date)
+        manager.record(.cli, at: date)
+
+        XCTAssertEqual(manager.dailyStats.count, 1)
+        XCTAssertEqual(manager.dailyStats.first?.pickerClickCount, 1)
+        XCTAssertEqual(manager.dailyStats.first?.secondsSaved, Int(TimeSavedConstants.pickerClick))
+    }
+
     func testRecordManualPickerSwitchAddsCountAndConservativeSecond() {
         let storage = FakeStatsStorage()
         let manager = StatsManager(storage: storage)

@@ -8,6 +8,8 @@ enum OpenSource: Equatable {
     case pickerHotkey
     /// User clicked an item (or hit Return on focused item) in the picker.
     case pickerClick
+    /// The `appcat open` command named the target; no time saved is claimed.
+    case cli
 
     var ruleID: UUID? {
         if case let .autoRoute(id) = self { return id }
@@ -19,6 +21,7 @@ enum OpenSource: Equatable {
         case .autoRoute: TimeSavedConstants.autoRoute
         case .pickerHotkey: TimeSavedConstants.pickerHotkey
         case .pickerClick: TimeSavedConstants.pickerClick
+        case .cli: 0
         }
     }
 }

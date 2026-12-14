@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct AppCatApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
