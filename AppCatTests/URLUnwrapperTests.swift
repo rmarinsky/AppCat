@@ -207,4 +207,38 @@ final class URLUnwrapperTests: XCTestCase {
         let wrapped = "https://l.instagram.com/?u=not-a-url"
         XCTAssertEqual(unwrap(wrapped), wrapped)
     }
+
+    // MARK: - Sign-in pages
+
+    func testAtlassianLoginUnwrapsNestedContinue() {
+        let wrapped = "https://id.atlassian.com/login?application=jira&continue=https%3A%2F%2Fid.atlassian.com%2Fjoin%2Fuser-access%3Fresource%3Dx%26continue%3Dhttps%253A%252F%252Facme.atlassian.net%252Fbrowse%252FTO-1&orgId=1"
+        XCTAssertEqual(unwrap(wrapped), "https://acme.atlassian.net/browse/TO-1")
+    }
+
+    func testMicrosoftLoginUnwrapsRedirectURI() {
+        let wrapped = "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fwww.example.com%2Foauth%2Fcallback&scope=x"
+        XCTAssertEqual(unwrap(wrapped), "https://www.example.com/oauth/callback")
+    }
+
+    func testMicrosoftLoginWithLocalRedirectUnchanged() {
+        for redirect in ["http%3A%2F%2Flocalhost%3A56790", "http%3A%2F%2F127.0.0.1%3A8400", "msauth%3A%2F%2Fauth",
+                         "https%3A%2F%2Flogin.microsoftonline.com%2Fcommon%2Foauth2%2Fnativeclient"] {
+            let login = "https://login.microsoftonline.com/66b0f75e/oauth2/v2.0/authorize?client_id=abc&redirect_uri=\(redirect)"
+            XCTAssertEqual(unwrap(login), login)
+        }
+    }
+
+    func testMicrosoftSAMLLoginUnwrapsConsumerURL() throws {
+        let xml = #"<samlp:AuthnRequest AssertionConsumerServiceURL="https://sso.example.com/auth/1/sso" Destination="https://login.microsoftonline.com/t/saml2"/>"#
+        let packed = try (Data(xml.utf8) as NSData).compressed(using: .zlib) as Data
+        var comps = URLComponents(string: "https://login.microsoftonline.com/t/saml2")!
+        comps.queryItems = [URLQueryItem(name: "SAMLRequest", value: packed.base64EncodedString())]
+        comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        XCTAssertEqual(URLUnwrapper.unwrap(comps.url!).absoluteString, "https://sso.example.com/auth/1/sso")
+    }
+
+    func testMicrosoftLoginWithoutDestinationUnchanged() {
+        let login = "https://login.microsoftonline.com/common/oauth2/authorize?client_id=abc&SAMLRequest=notbase64"
+        XCTAssertEqual(unwrap(login), login)
+    }
 }

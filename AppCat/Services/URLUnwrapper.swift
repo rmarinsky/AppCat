@@ -1,8 +1,8 @@
 import Foundation
 
 /// Strips wrapper-redirector hosts (Slack, Teams Safe Links, Instagram, Facebook,
-/// Google search redirects, LinkedIn, Reddit, YouTube redirect) and pulls out
-/// the real destination URL.
+/// Google search redirects, LinkedIn, Reddit, YouTube redirect) and sign-in pages
+/// (Atlassian, Microsoft) and pulls out the real destination URL.
 ///
 /// Two unwrapping strategies, applied in order:
 ///   1. Host/path-specific redirectors with a known query-param shape (precise).
@@ -77,6 +77,18 @@ enum URLUnwrapper {
             pathMatches: { $0 == "/redirect" },
             extract: queryParamExtractor(["q"])
         ),
+        // Atlassian sign-in: `continue` holds the page shown after login (often nested twice)
+        .init(
+            hostMatches: { $0 == "id.atlassian.com" },
+            pathMatches: { _ in true },
+            extract: queryParamExtractor(["continue"])
+        ),
+        // Microsoft sign-in: OAuth `redirect_uri`, or the service named in a SAML request
+        .init(
+            hostMatches: { $0 == microsoftLoginHost },
+            pathMatches: { _ in true },
+            extract: microsoftLoginDestination
+        ),
     ]
 
     static func unwrap(_ url: URL) -> URL {
@@ -123,6 +135,36 @@ enum URLUnwrapper {
             }
             return nil
         }
+    }
+
+    // MARK: - Microsoft sign-in
+
+    private static let microsoftLoginHost = "login.microsoftonline.com"
+    private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
+
+    /// The site that gets the user after a Microsoft sign-in. Nil when the link names no
+    /// site: a command-line login returns to a local port, and a native client returns to
+    /// Microsoft itself. Such links stay as they are, so a rule can still match the tenant.
+    private static func microsoftLoginDestination(_ url: URL) -> String? {
+        let candidate = queryParamExtractor(["redirect_uri"])(url) ?? samlConsumerURL(url)
+        guard let candidate, let parsed = URL(string: candidate),
+              let scheme = parsed.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parsed.host?.lowercased(),
+              host != microsoftLoginHost, !loopbackHosts.contains(host)
+        else { return nil }
+        return candidate
+    }
+
+    /// SAML redirect binding: `SAMLRequest` is a base64, raw-deflate XML document whose
+    /// `AssertionConsumerServiceURL` is the service that asked for the sign-in.
+    private static func samlConsumerURL(_ url: URL) -> String? {
+        guard let request = queryParamExtractor(["SAMLRequest"])(url),
+              let packed = Data(base64Encoded: request),
+              let xml = try? (packed as NSData).decompressed(using: .zlib) as Data,
+              let text = String(data: xml, encoding: .utf8),
+              let match = text.firstMatch(of: /AssertionConsumerServiceURL="([^"]+)"/)
+        else { return nil }
+        return String(match.1)
     }
 
     // MARK: - JWT heuristic
