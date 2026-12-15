@@ -20,6 +20,9 @@ enum URLUnwrapper {
         let hostMatches: (String) -> Bool
         let pathMatches: (String) -> Bool
         let extract: (URL) -> String?
+        /// Sign-in pages hand over a value that is already fully decoded; a second pass
+        /// would change the destination's own query.
+        var decodesAgain = true
     }
 
     private static let redirectors: [Redirector] = [
@@ -81,13 +84,15 @@ enum URLUnwrapper {
         .init(
             hostMatches: { $0 == atlassianLoginHost },
             pathMatches: { _ in true },
-            extract: queryParamExtractor(["continue"])
+            extract: queryParamExtractor(["continue"]),
+            decodesAgain: false
         ),
         // Microsoft sign-in: OAuth `redirect_uri`, or the service named in a SAML request
         .init(
             hostMatches: { $0 == microsoftLoginHost },
             pathMatches: { _ in true },
-            extract: microsoftLoginDestination
+            extract: microsoftLoginDestination,
+            decodesAgain: false
         ),
     ]
 
@@ -107,7 +112,7 @@ enum URLUnwrapper {
                   redirector.pathMatches(url.path) else { continue }
 
             guard let raw = redirector.extract(url), !raw.isEmpty else { return url }
-            let decoded = decodeOnce(raw)
+            let decoded = redirector.decodesAgain ? decodeOnce(raw) : raw
             if let parsed = URL(string: decoded), parsed.scheme != nil, parsed.host != nil {
                 return unwrap(parsed, depth: depth + 1)
             }

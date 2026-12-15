@@ -26,7 +26,7 @@ enum LinkReader {
 
     /// Choices that match a part of the link are tied to its host, so a link to another
     /// site that merely contains the same text is not routed by them.
-    private static let signInPrefix = "^https://login\\.microsoftonline\\.com/"
+    private static let signInPrefix = "^https://login\\.microsoftonline\\.com(:\\d+)?/"
 
     private static func escaped(_ text: String) -> String {
         NSRegularExpression.escapedPattern(for: text)
@@ -155,6 +155,6 @@ enum LinkReader {
         guard parts.count > count else { return nil }
         let suffix = parts.suffix(count)
         let folder = escaped("_" + suffix.joined(separator: "_"))
-        return (suffix.joined(separator: "."), "^https://[a-z0-9.-]+\\.sharepoint\\.com/personal/[^/?#]*\(folder)(/|\\?|#|$)")
+        return (suffix.joined(separator: "."), "^https://[a-z0-9.-]+\\.sharepoint\\.com(:\\d+)?/([^?#]*/)?personal/[^/?#]*\(folder)(/|\\?|#|$)")
     }
 }

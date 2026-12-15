@@ -220,6 +220,11 @@ final class URLUnwrapperTests: XCTestCase {
         XCTAssertEqual(unwrap(wrapped), "https://www.example.com/oauth/callback")
     }
 
+    func testSignInDestinationKeepsItsOwnEscapes() {
+        let wrapped = "https://login.microsoftonline.com/organizations/oauth2/authorize?redirect_uri=https%3A%2F%2Fservice.example%2Fcb%3Fnext%3Da%2526b%253Dc"
+        XCTAssertEqual(unwrap(wrapped), "https://service.example/cb?next=a%26b%3Dc")
+    }
+
     func testMicrosoftLoginWithLocalRedirectUnchanged() {
         for redirect in ["http%3A%2F%2Flocalhost%3A56790", "http%3A%2F%2F127.0.0.1%3A8400", "http%3A%2F%2F127.0.0.2%3A8400", "msauth%3A%2F%2Fauth",
                          "https%3A%2F%2Flogin.microsoftonline.com%2Fcommon%2Foauth2%2Fnativeclient"] {

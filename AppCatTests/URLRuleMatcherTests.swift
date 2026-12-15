@@ -198,6 +198,10 @@ final class SignInRuleTests: XCTestCase {
         XCTAssertNotNil(matcher.findMatchingRule(for: link, rules: byCompany))
         XCTAssertNil(matcher.findMatchingRule(for: URL(string: "https://evil.example/personal/x_acme_com/")!, rules: byCompany))
         XCTAssertNil(matcher.findMatchingRule(for: URL(string: "https://evil.example?x.sharepoint.com/personal/x_acme_com/")!, rules: byCompany))
+        for other in ["https://x-my.sharepoint.com:443/personal/a_acme_com/", "https://x-my.sharepoint.com/:x:/g/personal/a_acme_com/IQB", "https://x-my.sharepoint.com/personal/a_acme_com?web=1"] {
+            XCTAssertNotNil(matcher.findMatchingRule(for: URL(string: other)!, rules: byCompany), other)
+        }
+        XCTAssertNil(matcher.findMatchingRule(for: URL(string: "https://x-my.sharepoint.com/personal/a_acme_com_other/")!, rules: byCompany))
         let british = URL(string: "https://x-my.sharepoint.com/personal/a_b_acme_co_uk/doc")!
         XCTAssertEqual(LinkReader.sharePointCompany(british)?.domain, "acme.co.uk")
         XCTAssertNil(LinkReader.sharePointCompany(URL(string: "https://acme.sharepoint.com/sites/Team")!))
