@@ -89,7 +89,7 @@ enum LinkReader {
             choices.append(RuleChoice(
                 title: String(localized: "Sign-ins started by \(name)"),
                 detail: String(localized: "Every login that this app opens."),
-                pattern: signInPrefix + "[^?#]*\\?(.*&)?client_id=\(escaped(clientID))(&|#|$)",
+                pattern: signInPrefix + "[^?#]*\\?([^#]*&)?client_id=\(escaped(clientID))(&|#|$)",
                 matchType: .regex
             ))
         } else {
@@ -155,6 +155,6 @@ enum LinkReader {
         guard parts.count > count else { return nil }
         let suffix = parts.suffix(count)
         let folder = escaped("_" + suffix.joined(separator: "_"))
-        return (suffix.joined(separator: "."), "^https://[^/]+\\.sharepoint\\.com/personal/[^/]*\(folder)(/|$)")
+        return (suffix.joined(separator: "."), "^https://[a-z0-9.-]+\\.sharepoint\\.com/personal/[^/?#]*\(folder)(/|\\?|#|$)")
     }
 }
