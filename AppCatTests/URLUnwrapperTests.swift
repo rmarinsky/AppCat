@@ -221,7 +221,7 @@ final class URLUnwrapperTests: XCTestCase {
     }
 
     func testMicrosoftLoginWithLocalRedirectUnchanged() {
-        for redirect in ["http%3A%2F%2Flocalhost%3A56790", "http%3A%2F%2F127.0.0.1%3A8400", "msauth%3A%2F%2Fauth",
+        for redirect in ["http%3A%2F%2Flocalhost%3A56790", "http%3A%2F%2F127.0.0.1%3A8400", "http%3A%2F%2F127.0.0.2%3A8400", "msauth%3A%2F%2Fauth",
                          "https%3A%2F%2Flogin.microsoftonline.com%2Fcommon%2Foauth2%2Fnativeclient"] {
             let login = "https://login.microsoftonline.com/66b0f75e/oauth2/v2.0/authorize?client_id=abc&redirect_uri=\(redirect)"
             XCTAssertEqual(unwrap(login), login)
@@ -229,12 +229,18 @@ final class URLUnwrapperTests: XCTestCase {
     }
 
     func testMicrosoftSAMLLoginUnwrapsConsumerURL() throws {
-        let xml = #"<samlp:AuthnRequest AssertionConsumerServiceURL="https://sso.example.com/auth/1/sso" Destination="https://login.microsoftonline.com/t/saml2"/>"#
+        try assertSAML(#"<samlp:AuthnRequest AssertionConsumerServiceURL="https://sso.example.com/auth/1/sso" Destination="https://login.microsoftonline.com/t/saml2"/>"#,
+                       unwrapsTo: "https://sso.example.com/auth/1/sso")
+        try assertSAML("<samlp:AuthnRequest AssertionConsumerServiceURL = 'https://sso.example.com/sso?a=1&amp;b=2'/>",
+                       unwrapsTo: "https://sso.example.com/sso?a=1&b=2")
+    }
+
+    private func assertSAML(_ xml: String, unwrapsTo expected: String) throws {
         let packed = try (Data(xml.utf8) as NSData).compressed(using: .zlib) as Data
         var comps = URLComponents(string: "https://login.microsoftonline.com/t/saml2")!
         comps.queryItems = [URLQueryItem(name: "SAMLRequest", value: packed.base64EncodedString())]
         comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        XCTAssertEqual(URLUnwrapper.unwrap(comps.url!).absoluteString, "https://sso.example.com/auth/1/sso")
+        XCTAssertEqual(URLUnwrapper.unwrap(comps.url!).absoluteString, expected)
     }
 
     func testMicrosoftLoginWithoutDestinationUnchanged() {

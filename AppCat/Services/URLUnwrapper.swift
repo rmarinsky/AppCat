@@ -149,7 +149,7 @@ enum URLUnwrapper {
               host == microsoftLoginHost || host == atlassianLoginHost else { return nil }
         return url
     }
-    private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
+    private static let loopbackHosts: Set<String> = ["localhost", "::1"]
 
     /// The site that gets the user after a Microsoft sign-in. Nil when the link names no
     /// site: a command-line login returns to a local port, and a native client returns to
@@ -159,7 +159,8 @@ enum URLUnwrapper {
         guard let candidate, let parsed = URL(string: candidate),
               let scheme = parsed.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = parsed.host?.lowercased(),
-              host != microsoftLoginHost, !loopbackHosts.contains(host)
+              host != microsoftLoginHost, !loopbackHosts.contains(host),
+              host.wholeMatch(of: /127\.\d+\.\d+\.\d+/) == nil
         else { return nil }
         return candidate
     }
@@ -172,9 +173,9 @@ enum URLUnwrapper {
               let packed = Data(base64Encoded: request),
               let xml = try? (packed as NSData).decompressed(using: .zlib) as Data,
               let text = String(data: xml, encoding: .utf8),
-              let match = text.firstMatch(of: /AssertionConsumerServiceURL="([^"]+)"/)
+              let match = text.firstMatch(of: /AssertionConsumerServiceURL\s*=\s*["']([^"']+)["']/)
         else { return nil }
-        return String(match.1)
+        return match.1.replacingOccurrences(of: "&amp;", with: "&")
     }
 
     // MARK: - JWT heuristic

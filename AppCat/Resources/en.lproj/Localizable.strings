@@ -404,7 +404,7 @@
 "Write a pattern by hand" = "Write a pattern by hand";
 "In history: %lld" = "In history: %lld";
 "Saved as: %@" = "Saved as: %@";
-"Your rule \"%@\" already routes this link." = "Your rule \"%@\" already routes this link.";
+"Your rule \"%@\" already matches this link." = "Your rule \"%@\" already matches this link.";
 "This site" = "This site";
 "Links to %@ and its subdomains." = "Links to %@ and its subdomains.";
 "Link that leads to %@" = "Link that leads to %@";

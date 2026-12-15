@@ -160,7 +160,7 @@ struct RuleEditorSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let coveringRule {
-                Text(String(localized: "Your rule \"\(coveringRule.pattern)\" already routes this link."))
+                Text(String(localized: "Your rule \"\(coveringRule.pattern)\" already matches this link."))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

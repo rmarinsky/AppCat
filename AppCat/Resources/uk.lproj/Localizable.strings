@@ -404,7 +404,7 @@
 "Write a pattern by hand" = "Написати шаблон вручну";
 "In history: %lld" = "В історії: %lld";
 "Saved as: %@" = "Зберігається як: %@";
-"Your rule \"%@\" already routes this link." = "Ваше правило «%@» вже спрямовує це посилання.";
+"Your rule \"%@\" already matches this link." = "Ваше правило «%@» вже збігається з цим посиланням.";
 "This site" = "Цей сайт";
 "Links to %@ and its subdomains." = "Посилання на %@ та його піддомени.";
 "Link that leads to %@" = "Посилання, що веде на %@";
