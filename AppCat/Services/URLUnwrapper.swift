@@ -79,7 +79,7 @@ enum URLUnwrapper {
         ),
         // Atlassian sign-in: `continue` holds the page shown after login (often nested twice)
         .init(
-            hostMatches: { $0 == "id.atlassian.com" },
+            hostMatches: { $0 == atlassianLoginHost },
             pathMatches: { _ in true },
             extract: queryParamExtractor(["continue"])
         ),
@@ -139,7 +139,16 @@ enum URLUnwrapper {
 
     // MARK: - Microsoft sign-in
 
-    private static let microsoftLoginHost = "login.microsoftonline.com"
+    static let microsoftLoginHost = "login.microsoftonline.com"
+    static let atlassianLoginHost = "id.atlassian.com"
+
+    /// A sign-in link carries facts its destination does not (the organisation, the app that
+    /// asked), so rules may match it as well. Other wrappers are matched by destination only.
+    static func signInLink(_ url: URL?) -> URL? {
+        guard let url, let host = url.host?.lowercased(),
+              host == microsoftLoginHost || host == atlassianLoginHost else { return nil }
+        return url
+    }
     private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
 
     /// The site that gets the user after a Microsoft sign-in. Nil when the link names no

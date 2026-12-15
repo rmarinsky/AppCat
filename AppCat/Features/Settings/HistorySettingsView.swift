@@ -6,6 +6,8 @@ struct HistorySettingsView: View {
     @Environment(\.urlRulesManager) private var urlRulesManager
 
     @State private var ruleFromHistory: URLRule?
+
+    @State private var ruleFromHistoryLink = ""
     @State private var searchText: String = ""
     @State private var scope: HistoryScope = .today
     @State private var visibleCount: Int = 80
@@ -39,6 +41,9 @@ struct HistorySettingsView: View {
                 rule: rule,
                 browsers: appState.browsers,
                 apps: appState.visibleApps,
+                link: ruleFromHistoryLink,
+                history: appState.history,
+                rules: appState.urlRules,
                 onSave: { newRule in
                     var newRule = newRule
                     newRule.sortOrder = appState.urlRules.count
@@ -224,6 +229,7 @@ struct HistorySettingsView: View {
         .contextMenu {
             if canCreateRule(from: entry), !ruleAlreadyCovers(entry) {
                 Button(String(localized: "Create Rule…")) {
+                    ruleFromHistoryLink = entry.originalURL ?? entry.url
                     ruleFromHistory = makeRule(from: entry)
                 }
             }
@@ -435,7 +441,7 @@ struct HistorySettingsView: View {
 
     private func matchingRule(for entry: HistoryEntry) -> URLRule? {
         guard entry.itemKind == .link, let url = URL(string: entry.url) else { return nil }
-        return ruleMatcher.findMatchingRule(for: url, rules: appState.urlRules)
+        return ruleMatcher.findMatchingRule(for: url, signInLink: entry.signInLink, rules: appState.urlRules)
     }
 
     private func ruleAlreadyCovers(_ entry: HistoryEntry) -> Bool {

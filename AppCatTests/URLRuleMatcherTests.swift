@@ -135,3 +135,75 @@ final class URLRuleMatcherTests: XCTestCase {
         XCTAssertEqual(match?.browserID, "test")
     }
 }
+
+final class SignInRuleTests: XCTestCase {
+    private let matcher = URLRuleMatcher()
+    private let tenant = "028938b5-dfc4-480f-8263-cfc3d5389365"
+
+    func testRuleMatchesSignInLinkAsWellAsDestination() {
+        let signIn = URL(string: "https://login.microsoftonline.com/\(tenant)/saml2?x=1")!
+        let destination = URL(string: "https://sso.example.com/auth")!
+        let byTenant = [URLRule(pattern: tenant, matchType: .urlContains)]
+        XCTAssertNil(matcher.findMatchingRule(for: destination, rules: byTenant))
+        XCTAssertNotNil(matcher.findMatchingRule(for: destination, signInLink: URLUnwrapper.signInLink(signIn), rules: byTenant))
+    }
+
+    func testOnlySignInPagesAreMatchedByTheirOwnAddress() {
+        XCTAssertNotNil(URLUnwrapper.signInLink(URL(string: "https://id.atlassian.com/login?continue=x")))
+        XCTAssertNil(URLUnwrapper.signInLink(URL(string: "https://slack-redir.net/link?url=https%3A%2F%2Fgithub.com")))
+        XCTAssertNil(URLUnwrapper.signInLink(nil))
+    }
+
+    func testAtlassianSignInOffersItsSite() {
+        let link = URL(string: "https://id.atlassian.com/login?continue=https%3A%2F%2Facme.atlassian.net%2Fbrowse%2FTO-1")!
+        let choices = LinkReader.read(link)!.choices
+        XCTAssertEqual(choices.map(\.pattern), ["acme.atlassian.net", "atlassian.net"])
+        XCTAssertEqual(choices.map(\.matchType), [.host, .host])
+    }
+
+    func testCommandLineSignInOffersTheAppAndNoOrganisation() {
+        let link = URL(string: "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=04b07795-8ddb-461a-bbee-02f9e1bf7b46&redirect_uri=http%3A%2F%2Flocalhost%3A56790")!
+        let reading = LinkReader.read(link)!
+        XCTAssertTrue(reading.summary!.contains("Azure CLI"))
+        XCTAssertEqual(reading.choices.filter(\.isAvailable).map(\.pattern),
+                       ["client_id=04b07795-8ddb-461a-bbee-02f9e1bf7b46", "login.microsoftonline.com"])
+        XCTAssertEqual(reading.choices.filter { !$0.isAvailable }.count, 1)
+        // Every offered choice matches the link it was read from.
+        for choice in reading.choices where choice.isAvailable {
+            let rule = [URLRule(pattern: choice.pattern, matchType: choice.matchType)]
+            XCTAssertNotNil(matcher.findMatchingRule(for: URLUnwrapper.unwrap(link), signInLink: URLUnwrapper.signInLink(link), rules: rule))
+        }
+    }
+
+    func testTenantSignInOffersTheOrganisation() {
+        let link = URL(string: "https://login.microsoftonline.com/\(tenant)/oauth2/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fwww.example.com%2Fcb")!
+        let choices = LinkReader.read(link)!.choices
+        XCTAssertEqual(choices.map(\.pattern), ["www.example.com", tenant, "login.microsoftonline.com"])
+        for choice in choices {
+            let rule = [URLRule(pattern: choice.pattern, matchType: choice.matchType)]
+            XCTAssertNotNil(matcher.findMatchingRule(for: URLUnwrapper.unwrap(link), signInLink: URLUnwrapper.signInLink(link), rules: rule))
+        }
+    }
+
+    func testSharePointOffersTheCompanyFromThePersonalFolder() {
+        let link = URL(string: "https://nimbus02-my.sharepoint.com/personal/o_kovalenko_acme_com/_layouts/15/Doc.aspx")!
+        XCTAssertEqual(LinkReader.read(link)!.choices.map(\.pattern), ["_acme_com", "nimbus02-my.sharepoint.com", "sharepoint.com"])
+        let british = URL(string: "https://x-my.sharepoint.com/personal/a_b_acme_co_uk/doc")!
+        XCTAssertEqual(LinkReader.sharePointCompany(british)?.domain, "acme.co.uk")
+        XCTAssertNil(LinkReader.sharePointCompany(URL(string: "https://acme.sharepoint.com/sites/Team")!))
+    }
+
+    func testPlainLinkOffersItsSite() {
+        let reading = LinkReader.read(URL(string: "https://github.com/org/repo")!)!
+        XCTAssertNil(reading.summary)
+        XCTAssertEqual(reading.choices.map(\.pattern), ["github.com"])
+    }
+
+    func testCursorMovesOnlyToAnotherScreen() {
+        let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 0, width: 1920, height: 1080)]
+        let pointer = CGPoint(x: 100, y: 100)
+        XCTAssertFalse(CursorFollower.isOnAnotherScreen(CGPoint(x: 1300, y: 800), from: pointer, screens: screens))
+        XCTAssertTrue(CursorFollower.isOnAnotherScreen(CGPoint(x: 1500, y: 100), from: pointer, screens: screens))
+        XCTAssertFalse(CursorFollower.isOnAnotherScreen(CGPoint(x: 9000, y: 100), from: pointer, screens: screens))
+    }
+}

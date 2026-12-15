@@ -13,9 +13,9 @@ final class URLRulesManager {
         RulesStorage.shared.save(rules)
     }
 
-    func findMatch(for url: URL, browsers: [InstalledBrowser], apps: [InstalledApp], rules: [URLRule], sourceBundleIDs: Set<String> = []) -> URLRuleMatch? {
+    func findMatch(for url: URL, browsers: [InstalledBrowser], apps: [InstalledApp], rules: [URLRule], sourceBundleIDs: Set<String> = [], signInLink: URL? = nil) -> URLRuleMatch? {
         let eligibleRules = rules.filter { $0.targetType != .app || AppDefinition.allowsNativeApp(for: url, targetBundleID: $0.browserID, sourceBundleIDs: sourceBundleIDs) }
-        guard let rule = urlRuleMatcher.findMatchingRule(for: url, rules: eligibleRules) else {
+        guard let rule = urlRuleMatcher.findMatchingRule(for: url, signInLink: signInLink, rules: eligibleRules) else {
             return nil
         }
 
