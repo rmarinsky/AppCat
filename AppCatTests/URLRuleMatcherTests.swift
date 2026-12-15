@@ -165,8 +165,11 @@ final class SignInRuleTests: XCTestCase {
         let link = URL(string: "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=04b07795-8ddb-461a-bbee-02f9e1bf7b46&redirect_uri=http%3A%2F%2Flocalhost%3A56790")!
         let reading = LinkReader.read(link)!
         XCTAssertTrue(reading.summary!.contains("Azure CLI"))
-        XCTAssertEqual(reading.choices.filter(\.isAvailable).map(\.pattern),
-                       ["client_id=04b07795-8ddb-461a-bbee-02f9e1bf7b46", "login.microsoftonline.com"])
+        XCTAssertEqual(reading.choices.filter(\.isAvailable).map(\.matchType), [.regex, .host])
+        // A link to another site that carries the same text is not routed by the choice.
+        let lookalike = URL(string: "https://evil.example/?client_id=04b07795-8ddb-461a-bbee-02f9e1bf7b46")!
+        let byApp = [URLRule(pattern: reading.choices[0].pattern, matchType: .regex)]
+        XCTAssertNil(matcher.findMatchingRule(for: lookalike, rules: byApp))
         XCTAssertEqual(reading.choices.filter { !$0.isAvailable }.count, 1)
         // Every offered choice matches the link it was read from.
         for choice in reading.choices where choice.isAvailable {
@@ -178,7 +181,9 @@ final class SignInRuleTests: XCTestCase {
     func testTenantSignInOffersTheOrganisation() {
         let link = URL(string: "https://login.microsoftonline.com/\(tenant)/oauth2/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fwww.example.com%2Fcb")!
         let choices = LinkReader.read(link)!.choices
-        XCTAssertEqual(choices.map(\.pattern), ["www.example.com", tenant, "login.microsoftonline.com"])
+        XCTAssertEqual(choices.map(\.matchType), [.host, .regex, .host])
+        let lookalike = URL(string: "https://evil.example/\(tenant)/")!
+        XCTAssertNil(matcher.findMatchingRule(for: lookalike, rules: [URLRule(pattern: choices[1].pattern, matchType: .regex)]))
         for choice in choices {
             let rule = [URLRule(pattern: choice.pattern, matchType: choice.matchType)]
             XCTAssertNotNil(matcher.findMatchingRule(for: URLUnwrapper.unwrap(link), signInLink: URLUnwrapper.signInLink(link), rules: rule))
@@ -187,7 +192,11 @@ final class SignInRuleTests: XCTestCase {
 
     func testSharePointOffersTheCompanyFromThePersonalFolder() {
         let link = URL(string: "https://nimbus02-my.sharepoint.com/personal/o_kovalenko_acme_com/_layouts/15/Doc.aspx")!
-        XCTAssertEqual(LinkReader.read(link)!.choices.map(\.pattern), ["_acme_com", "nimbus02-my.sharepoint.com", "sharepoint.com"])
+        let choices = LinkReader.read(link)!.choices
+        XCTAssertEqual(choices.dropFirst().map(\.pattern), ["nimbus02-my.sharepoint.com", "sharepoint.com"])
+        let byCompany = [URLRule(pattern: choices[0].pattern, matchType: choices[0].matchType)]
+        XCTAssertNotNil(matcher.findMatchingRule(for: link, rules: byCompany))
+        XCTAssertNil(matcher.findMatchingRule(for: URL(string: "https://evil.example/personal/x_acme_com/")!, rules: byCompany))
         let british = URL(string: "https://x-my.sharepoint.com/personal/a_b_acme_co_uk/doc")!
         XCTAssertEqual(LinkReader.sharePointCompany(british)?.domain, "acme.co.uk")
         XCTAssertNil(LinkReader.sharePointCompany(URL(string: "https://acme.sharepoint.com/sites/Team")!))

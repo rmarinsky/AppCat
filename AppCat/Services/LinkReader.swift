@@ -24,6 +24,14 @@ enum LinkReader {
         "1950a258-227b-4e31-a9cf-717495945fc2": "Azure PowerShell",
     ]
 
+    /// Choices that match a part of the link are tied to its host, so a link to another
+    /// site that merely contains the same text is not routed by them.
+    private static let signInPrefix = "^https://login\\.microsoftonline\\.com/"
+
+    private static func escaped(_ text: String) -> String {
+        NSRegularExpression.escapedPattern(for: text)
+    }
+
     static func read(_ raw: URL) -> LinkReading? {
         guard let rawHost = raw.host?.lowercased() else { return nil }
         let destination = URLUnwrapper.unwrap(raw)
@@ -81,8 +89,8 @@ enum LinkReader {
             choices.append(RuleChoice(
                 title: String(localized: "Sign-ins started by \(name)"),
                 detail: String(localized: "Every login that this app opens."),
-                pattern: "client_id=\(clientID)",
-                matchType: .urlContains
+                pattern: signInPrefix + "[^?#]*\\?(.*&)?client_id=\(escaped(clientID))(&|#|$)",
+                matchType: .regex
             ))
         } else {
             summary = String(localized: "Microsoft sign-in that names no site")
@@ -92,8 +100,8 @@ enum LinkReader {
             choices.append(RuleChoice(
                 title: String(localized: "This organisation"),
                 detail: String(localized: "Every sign-in for the Microsoft organisation \(String(tenant.prefix(8)))."),
-                pattern: tenant,
-                matchType: .urlContains
+                pattern: signInPrefix + escaped(tenant) + "/",
+                matchType: .regex
             ))
         }
         choices.append(RuleChoice(
@@ -120,7 +128,7 @@ enum LinkReader {
                 title: String(localized: "Files of people at \(company.domain)"),
                 detail: String(localized: "Personal SharePoint files of this company."),
                 pattern: company.pattern,
-                matchType: .urlContains
+                matchType: .regex
             ))
         }
         choices.append(RuleChoice(
@@ -146,6 +154,7 @@ enum LinkReader {
         let count = parts.count > 3 && secondLevel.contains(parts[parts.count - 2]) ? 3 : 2
         guard parts.count > count else { return nil }
         let suffix = parts.suffix(count)
-        return (suffix.joined(separator: "."), "_" + suffix.joined(separator: "_"))
+        let folder = escaped("_" + suffix.joined(separator: "_"))
+        return (suffix.joined(separator: "."), "^https://[^/]+\\.sharepoint\\.com/personal/[^/]*\(folder)(/|$)")
     }
 }
