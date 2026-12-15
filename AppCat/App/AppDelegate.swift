@@ -547,7 +547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browsers: appState.browsers,
             apps: appState.routingApps,
             rules: appState.urlRules.filter { $0.targetType != .app || appState.canRouteToNativeApp($0.browserID) },
-            sourceBundleIDs: sourceBundleIDs
+            sourceBundleIDs: sourceBundleIDs,
+            signInLink: URLUnwrapper.signInLink(launchURLs.first)
         ) {
             let source = OpenSource.autoRoute(ruleID: match.ruleID)
             switch match {

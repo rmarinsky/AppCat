@@ -4,10 +4,23 @@ struct RuleEditorSheet: View {
     @State var rule: URLRule
     let browsers: [InstalledBrowser]
     let apps: [InstalledApp]
+    /// A link to read choices from: the history entry the rule is made for, or empty.
+    var link = ""
+    var history: [HistoryEntry] = []
+    var rules: [URLRule] = []
     let onSave: (URLRule) -> Void
     let onCancel: () -> Void
 
     @State private var showRegexExamples: Bool = false
+    @State private var linkText = ""
+    @State private var reading: LinkReading?
+    /// Index into `reading.choices`; nil means the pattern is written by hand.
+    @State private var selectedChoice: Int?
+    @State private var historyCounts: [Int] = []
+    @State private var coveringRule: URLRule?
+
+    private let matcher = URLRuleMatcher()
+    private var writesPatternByHand: Bool { reading == nil || selectedChoice == nil }
 
     private var selectedBrowser: InstalledBrowser? {
         browsers.first { $0.id == rule.browserID }
@@ -34,8 +47,13 @@ struct RuleEditorSheet: View {
 
             footer
         }
-        .frame(width: 500, height: rule.matchType == .regex && showRegexExamples ? 680 : 540)
+        .frame(width: 500, height: reading != nil || (rule.matchType == .regex && showRegexExamples) ? 680 : 600)
         .background(Color("SurfaceWindow"))
+        .onAppear {
+            linkText = link
+            readLink(selectFirstChoice: true)
+        }
+        .onChange(of: linkText) { readLink(selectFirstChoice: true) }
     }
 
     private var header: some View {
@@ -69,6 +87,19 @@ struct RuleEditorSheet: View {
     private var matchCard: some View {
         settingCard {
             VStack(spacing: 0) {
+                linkRow
+
+                if let reading {
+                    ForEach(reading.choices.indices, id: \.self) { index in
+                        divider
+                        choiceRow(reading.choices[index], index: index)
+                    }
+                    divider
+                    byHandRow
+                }
+
+                if writesPatternByHand {
+                divider
                 settingRow(
                     title: String(localized: "Pattern"),
                     detail: String(localized: "Domain, URL fragment, or regular expression.")
@@ -107,7 +138,137 @@ struct RuleEditorSheet: View {
                     divider
                     regexExamples
                 }
+                }
             }
+        }
+    }
+
+    private var linkRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(String(localized: "Link"))
+                .font(.system(size: 13, weight: .medium))
+            TextField(String(localized: "Paste a link to get suggestions"), text: $linkText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color("SurfaceInset")))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color("HairlineBorder"), lineWidth: 1))
+            if let summary = reading?.summary {
+                Text(summary)
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let coveringRule {
+                Text(String(localized: "Your rule \"\(coveringRule.pattern)\" already matches this link."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func choiceRow(_ choice: RuleChoice, index: Int) -> some View {
+        let isSelected = selectedChoice == index
+        return radioRow(isSelected: isSelected, isAvailable: choice.isAvailable) {
+            select(index)
+        } label: {
+            Text(choice.title)
+                .font(.system(size: 13, weight: choice.isAvailable ? .medium : .regular))
+                .foregroundStyle(choice.isAvailable ? .primary : .tertiary)
+            Text(choice.detail)
+            if isSelected {
+                Text(String(localized: "Saved as: \("\(choice.matchType.displayName), \(choice.pattern)")"))
+            }
+        } trailing: {
+            if choice.isAvailable, historyCounts.indices.contains(index) {
+                Text(String(localized: "In history: \(historyCounts[index])"))
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    private var byHandRow: some View {
+        radioRow(isSelected: selectedChoice == nil, isAvailable: true) {
+            selectedChoice = nil
+        } label: {
+            Text(String(localized: "Write a pattern by hand"))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.primary)
+            Text(String(localized: "Domain, URL fragment, or regular expression."))
+        } trailing: {
+            EmptyView()
+        }
+    }
+
+    private func radioRow<Label: View, Trailing: View>(
+        isSelected: Bool,
+        isAvailable: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(Color("BrandAccentDeep")) : AnyShapeStyle(.tertiary))
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 3) {
+                    label()
+                }
+                Spacer(minLength: 12)
+                trailing()
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isAvailable)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func select(_ index: Int) {
+        guard let choice = reading?.choices[index], choice.isAvailable else { return }
+        selectedChoice = index
+        rule.pattern = choice.pattern
+        rule.matchType = choice.matchType
+    }
+
+    /// Reads `linkText` into choices, counts the history links each one covers, and finds a
+    /// rule that already routes the link.
+    private func readLink(selectFirstChoice: Bool) {
+        let text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), let newReading = LinkReader.read(url) else {
+            reading = nil
+            selectedChoice = nil
+            coveringRule = nil
+            return
+        }
+        reading = newReading
+        historyCounts = newReading.choices.map { choice in
+            guard choice.isAvailable else { return 0 }
+            let candidate = [URLRule(pattern: choice.pattern, matchType: choice.matchType)]
+            return history.filter { entry in
+                guard entry.itemKind == .link, let entryURL = URL(string: entry.url) else { return false }
+                return matcher.findMatchingRule(for: entryURL, signInLink: entry.signInLink, rules: candidate) != nil
+            }.count
+        }
+        coveringRule = matcher.findMatchingRule(
+            for: URLUnwrapper.unwrap(url),
+            signInLink: URLUnwrapper.signInLink(url),
+            rules: rules.filter { $0.id != rule.id }
+        )
+        if selectFirstChoice, let first = newReading.choices.firstIndex(where: \.isAvailable) {
+            select(first)
         }
     }
 

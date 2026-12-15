@@ -85,4 +85,9 @@ struct HistoryEntry: Identifiable, Codable, Equatable {
         contentTypeIdentifier = try container.decodeIfPresent(String.self, forKey: .contentTypeIdentifier)
         originalURL = try container.decodeIfPresent(String.self, forKey: .originalURL)
     }
+
+    /// The sign-in page this entry was opened through, for rules that match it.
+    var signInLink: URL? {
+        URLUnwrapper.signInLink(URL(string: originalURL ?? url))
+    }
 }

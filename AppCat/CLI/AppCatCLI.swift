@@ -246,8 +246,9 @@ enum AppCatCLI {
         case "test":
             guard let text = words.first, let url = URL(string: text) else { throw CLIError(message: "usage: appcat rules test <url>") }
             // Same display URL that routing matches: shortcut files resolved, wrappers unwrapped.
-            let routedURL = URLUnwrapper.unwrap(FileShortcutResolver.resolve(url))
-            guard let rule = URLRuleMatcher().findMatchingRule(for: routedURL, rules: rules) else { return "null" }
+            let resolved = FileShortcutResolver.resolve(url)
+            let routedURL = URLUnwrapper.unwrap(resolved)
+            guard let rule = URLRuleMatcher().findMatchingRule(for: routedURL, signInLink: URLUnwrapper.signInLink(resolved), rules: rules) else { return "null" }
             return try encode(rule)
         case "add":
             guard let pattern = args.options["pattern"], let target = args.options["target"] else {

@@ -4,13 +4,15 @@ import os
 final class URLRuleMatcher {
     private var regexCache: [String: NSRegularExpression] = [:]
 
-    func findMatchingRule(for url: URL, rules: [URLRule]) -> URLRule? {
+    /// `signInLink` is the link as received when it is a sign-in page (see
+    /// `URLUnwrapper.signInLink`); a rule applies when it matches either address.
+    func findMatchingRule(for url: URL, signInLink: URL? = nil, rules: [URLRule]) -> URLRule? {
         let enabledRules = rules
             .filter(\.isEnabled)
             .sorted { $0.sortOrder < $1.sortOrder }
 
         for rule in enabledRules {
-            if matches(url: url, rule: rule) {
+            if matches(url: url, rule: rule) || signInLink.map({ matches(url: $0, rule: rule) }) == true {
                 Log.rules.debug("URL \(url) matched rule: \(rule.pattern) (\(rule.matchType.rawValue))")
                 return rule
             }

@@ -37,6 +37,8 @@ struct RulesSettingsView: View {
                 rule: rule,
                 browsers: appState.browsers,
                 apps: appState.visibleApps,
+                history: appState.history,
+                rules: appState.urlRules,
                 onSave: { updatedRule in
                     if let idx = appState.urlRules.firstIndex(where: { $0.id == updatedRule.id }) {
                         appState.urlRules[idx] = updatedRule
@@ -57,6 +59,8 @@ struct RulesSettingsView: View {
                 rule: URLRule(sortOrder: appState.urlRules.count),
                 browsers: appState.browsers,
                 apps: appState.visibleApps,
+                history: appState.history,
+                rules: appState.urlRules,
                 onSave: { newRule in
                     appState.urlRules.append(newRule)
                     normalizeSortOrder()

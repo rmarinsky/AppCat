@@ -1,8 +1,8 @@
 import Foundation
 
 /// Strips wrapper-redirector hosts (Slack, Teams Safe Links, Instagram, Facebook,
-/// Google search redirects, LinkedIn, Reddit, YouTube redirect) and pulls out
-/// the real destination URL.
+/// Google search redirects, LinkedIn, Reddit, YouTube redirect) and sign-in pages
+/// (Atlassian, Microsoft) and pulls out the real destination URL.
 ///
 /// Two unwrapping strategies, applied in order:
 ///   1. Host/path-specific redirectors with a known query-param shape (precise).
@@ -20,6 +20,9 @@ enum URLUnwrapper {
         let hostMatches: (String) -> Bool
         let pathMatches: (String) -> Bool
         let extract: (URL) -> String?
+        /// Sign-in pages hand over a value that is already fully decoded; a second pass
+        /// would change the destination's own query.
+        var decodesAgain = true
     }
 
     private static let redirectors: [Redirector] = [
@@ -77,6 +80,20 @@ enum URLUnwrapper {
             pathMatches: { $0 == "/redirect" },
             extract: queryParamExtractor(["q"])
         ),
+        // Atlassian sign-in: `continue` holds the page shown after login (often nested twice)
+        .init(
+            hostMatches: { $0 == atlassianLoginHost },
+            pathMatches: { _ in true },
+            extract: queryParamExtractor(["continue"]),
+            decodesAgain: false
+        ),
+        // Microsoft sign-in: OAuth `redirect_uri`, or the service named in a SAML request
+        .init(
+            hostMatches: { $0 == microsoftLoginHost },
+            pathMatches: { _ in true },
+            extract: microsoftLoginDestination,
+            decodesAgain: false
+        ),
     ]
 
     static func unwrap(_ url: URL) -> URL {
@@ -95,7 +112,7 @@ enum URLUnwrapper {
                   redirector.pathMatches(url.path) else { continue }
 
             guard let raw = redirector.extract(url), !raw.isEmpty else { return url }
-            let decoded = decodeOnce(raw)
+            let decoded = redirector.decodesAgain ? decodeOnce(raw) : raw
             if let parsed = URL(string: decoded), parsed.scheme != nil, parsed.host != nil {
                 return unwrap(parsed, depth: depth + 1)
             }
@@ -123,6 +140,47 @@ enum URLUnwrapper {
             }
             return nil
         }
+    }
+
+    // MARK: - Microsoft sign-in
+
+    static let microsoftLoginHost = "login.microsoftonline.com"
+    static let atlassianLoginHost = "id.atlassian.com"
+
+    /// A sign-in link carries facts its destination does not (the organisation, the app that
+    /// asked), so rules may match it as well. Other wrappers are matched by destination only.
+    static func signInLink(_ url: URL?) -> URL? {
+        guard let url, let host = url.host?.lowercased(),
+              host == microsoftLoginHost || host == atlassianLoginHost else { return nil }
+        return url
+    }
+    private static let loopbackHosts: Set<String> = ["localhost", "::1"]
+
+    /// The site that gets the user after a Microsoft sign-in. Nil when the link names no
+    /// site: a command-line login returns to a local port, and a native client returns to
+    /// Microsoft itself. Such links stay as they are, so a rule can still match the tenant.
+    private static func microsoftLoginDestination(_ url: URL) -> String? {
+        let candidate = queryParamExtractor(["redirect_uri"])(url) ?? samlConsumerURL(url)
+        guard let candidate, let parsed = URL(string: candidate),
+              let scheme = parsed.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parsed.host?.lowercased(),
+              host != microsoftLoginHost, !loopbackHosts.contains(host),
+              host.wholeMatch(of: /127\.\d+\.\d+\.\d+/) == nil
+        else { return nil }
+        return candidate
+    }
+
+    /// SAML redirect binding: `SAMLRequest` is a base64, raw-deflate XML document whose
+    /// `AssertionConsumerServiceURL` is the service that asked for the sign-in.
+    private static func samlConsumerURL(_ url: URL) -> String? {
+        // A real request is 1–2 KB; the cap keeps a crafted link from inflating to gigabytes.
+        guard let request = queryParamExtractor(["SAMLRequest"])(url), request.count <= 8192,
+              let packed = Data(base64Encoded: request),
+              let xml = try? (packed as NSData).decompressed(using: .zlib) as Data,
+              let text = String(data: xml, encoding: .utf8),
+              let match = text.firstMatch(of: /AssertionConsumerServiceURL\s*=\s*["']([^"']+)["']/)
+        else { return nil }
+        return match.1.replacingOccurrences(of: "&amp;", with: "&")
     }
 
     // MARK: - JWT heuristic

@@ -2,8 +2,9 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// After a manual switch, moves the mouse pointer to where the user will work next: the text caret,
-/// else the focused element, else the middle of the focused window.
+/// After a manual switch to an app on another screen, moves the mouse pointer to where the user
+/// will work next: the text caret, else the focused element, else the middle of the focused
+/// window. On the same screen the pointer stays where it is.
 enum CursorFollower {
     /// Activation re-asserts the window after 0.15 s (see `WindowEnumerator.focusAndActivate`),
     /// so read focus after that has settled.
@@ -12,11 +13,29 @@ enum CursorFollower {
 
     static func moveToFocus(ofPID pid: pid_t) {
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + settleDelay) {
-            guard AXIsProcessTrusted(), let point = focusPoint(pid: pid) else { return }
+            guard AXIsProcessTrusted(), let point = focusPoint(pid: pid),
+                  let pointer = CGEvent(source: nil)?.location,
+                  isOnAnotherScreen(point, from: pointer, screens: activeScreens())
+            else { return }
             CGWarpMouseCursorPosition(point)
             // Warping detaches the pointer from the mouse until this is called again.
             CGAssociateMouseAndMouseCursorPosition(1)
         }
+    }
+
+    static func isOnAnotherScreen(_ target: CGPoint, from pointer: CGPoint, screens: [CGRect]) -> Bool {
+        guard let targetScreen = screens.first(where: { $0.contains(target) }),
+              let pointerScreen = screens.first(where: { $0.contains(pointer) })
+        else { return false }
+        return targetScreen != pointerScreen
+    }
+
+    private static func activeScreens() -> [CGRect] {
+        var count: UInt32 = 0
+        CGGetActiveDisplayList(0, nil, &count)
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        CGGetActiveDisplayList(count, &ids, &count)
+        return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
     /// Global top-left coordinates, the space both AX frames and `CGWarpMouseCursorPosition` use.
