@@ -788,6 +788,40 @@ final class SmokeTests: XCTestCase {
         wait(for: [fired], timeout: 1)
     }
 
+    func testHeldToggleShortcutRepeatsUntilReleased() throws {
+        let listener = PickerActivationListener()
+        var repeats = 0
+        var isDown = true
+        listener.onToggleShortcutRepeat = { repeats += 1 }
+        listener.isToggleShortcutDown = { _ in isDown }
+        listener.configureForDirectHandleTesting(settings: PickerActivationSettings(
+            mode: .toggleShortcut,
+            serviceKey: .off,
+            serviceTapCount: .two,
+            serviceTapInterval: 0.45,
+            toggleShortcut: PickerToggleShortcut(keyCode: 48, modifiers: [.maskAlternate])
+        ))
+        defer { listener.stop() }
+
+        listener.toggleRepeatTick()
+        XCTAssertEqual(repeats, 0, "nothing repeats before the shortcut is pressed")
+
+        let press = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true))
+        press.flags = [.maskAlternate]
+        XCTAssertNil(listener.handle(type: .keyDown, event: press))
+        listener.toggleRepeatTick()
+        listener.toggleRepeatTick()
+        XCTAssertEqual(repeats, 2)
+
+        isDown = false
+        listener.toggleRepeatTick()
+        isDown = true
+        let release = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: false))
+        XCTAssertNil(listener.handle(type: .keyUp, event: release))
+        listener.toggleRepeatTick()
+        XCTAssertEqual(repeats, 2, "a lost or real key up ends the repeat")
+    }
+
     func testToggleShortcutIgnoresNonMatchingModifiers() throws {
         let listener = PickerActivationListener()
         listener.onToggleShortcut = { XCTFail("⌥⌘Tab must not trigger an ⌥Tab shortcut") }

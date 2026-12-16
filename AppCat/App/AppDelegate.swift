@@ -327,6 +327,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pickerActivationListener.onToggleShortcut = { [weak self] in
             self?.openPickerManually(source: .toggleShortcut)
         }
+        pickerActivationListener.onToggleShortcutRepeat = { [weak self] in
+            // A held shortcut only steps a picker that is up or on its way; it never reopens one.
+            guard let self,
+                  self.appState.isPickerSessionActive || self.pendingManualPickerPresentationID != nil
+            else { return }
+            self.openPickerManually(source: .toggleShortcut)
+        }
         pickerActivationListener.refresh(settings: appState.pickerActivationSettings)
     }
 

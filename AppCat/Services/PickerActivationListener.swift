@@ -38,6 +38,16 @@ final class PickerActivationListener {
     var onHoldRelease: (() -> Void)?
     var onServiceKeyTrigger: (() -> Void)?
     var onToggleShortcut: (() -> Void)?
+    /// A step while the toggle shortcut stays held.
+    var onToggleShortcutRepeat: (() -> Void)?
+    /// Whether the shortcut's key and modifiers are physically down right now. Injectable for tests.
+    var isToggleShortcutDown: (PickerToggleShortcut) -> Bool = { shortcut in
+        CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(shortcut.keyCode))
+            && shortcut.matches(
+                keyCode: shortcut.keyCode,
+                flags: CGEventSource.flagsState(.combinedSessionState)
+            )
+    }
     /// Whether Option is physically down right now. Injectable so tests don't read the real keyboard.
     var isOptionKeyDown: () -> Bool = {
         CGEventSource.flagsState(.combinedSessionState).contains(.maskAlternate)
@@ -59,8 +69,9 @@ final class PickerActivationListener {
     /// link was just opened in) macOS disables the tap and lets events pass unseen. A hold session
     /// that missed its release would stay on screen until the next ⌥Tab, so poll the real state too.
     private var holdReleaseWatchdog: Timer?
-    /// Steps focus while Tab is held. The system autorepeat of a swallowed ⌥Tab does not reliably
-    /// reach the tap, so the listener repeats on its own at the user's key-repeat rate.
+    /// Steps focus while Tab (hold mode) or the toggle shortcut is held. The system autorepeat of a
+    /// swallowed ⌥Tab does not reliably reach the tap, so the listener repeats on its own at the
+    /// user's key-repeat rate.
     private var holdTabRepeat: Timer?
     private var toggleArmed = false
     /// A `KeyboardShortcuts.Recorder` is capturing keys. Stop claiming the toggle shortcut while
@@ -206,8 +217,8 @@ final class PickerActivationListener {
     }
 
     /// Fires on key down to match the Carbon `onKeyDown` fallback, so a repeated press steps
-    /// immediately. Autorepeat is swallowed without firing, so holding the shortcut acts once and
-    /// a held press reaches neither the focused app nor anyone else's hotkey.
+    /// immediately. Autorepeat is swallowed without firing (the repeat timer owns held stepping),
+    /// so a held press reaches neither the focused app nor anyone else's hotkey.
     private func handleToggleShortcutDown(keyCode: UInt16, flags: CGEventFlags, isAutorepeat: Bool) -> Bool {
         guard let shortcut = activeToggleShortcut,
               shortcut.matches(keyCode: keyCode, flags: flags)
@@ -220,6 +231,7 @@ final class PickerActivationListener {
             emitCallback { [onToggleShortcut] in
                 onToggleShortcut?()
             }
+            startHoldTabRepeat { $0.toggleRepeatTick() }
         }
         return true
     }
@@ -232,7 +244,19 @@ final class PickerActivationListener {
         }
 
         toggleArmed = false
+        stopHoldTabRepeat()
         return true
+    }
+
+    /// One repeat step while the toggle shortcut stays held. Stops itself if the key up was lost.
+    func toggleRepeatTick() {
+        guard toggleArmed, let shortcut = activeToggleShortcut, isToggleShortcutDown(shortcut) else {
+            stopHoldTabRepeat()
+            return
+        }
+        emitCallback { [onToggleShortcutRepeat] in
+            onToggleShortcutRepeat?()
+        }
     }
 
     private func handleHoldTab(keyCode: UInt16, flags: CGEventFlags, isAutorepeat: Bool) -> Bool {
@@ -248,15 +272,15 @@ final class PickerActivationListener {
         emitCallback { [onHoldStep] in
             onHoldStep?(delta)
         }
-        startHoldTabRepeat()
+        startHoldTabRepeat { $0.holdTabRepeatTick() }
         return true
     }
 
-    private func startHoldTabRepeat() {
+    private func startHoldTabRepeat(tick: @escaping (PickerActivationListener) -> Void) {
         stopHoldTabRepeat()
         guard !deliversCallbacksSynchronouslyForTesting else { return }
         let timer = Timer(timeInterval: NSEvent.keyRepeatInterval, repeats: true) { [weak self] _ in
-            self?.holdTabRepeatTick()
+            if let self { tick(self) }
         }
         timer.fireDate = Date().addingTimeInterval(NSEvent.keyRepeatDelay)
         RunLoop.main.add(timer, forMode: .common)
