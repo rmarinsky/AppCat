@@ -457,11 +457,6 @@ final class SmokeTests: XCTestCase {
             isApplicationActive: false,
             wasWaitingForDeactivation: false
         ))
-        XCTAssertGreaterThan(
-            PickerPanelInteractionPolicy.deactivationSettlingDelay,
-            0,
-            "A LaunchServices activation must settle before a nonactivating panel becomes key"
-        )
     }
 
     func testPickerRefocusesWhileInteractingAndDismissesOnClickAway() {

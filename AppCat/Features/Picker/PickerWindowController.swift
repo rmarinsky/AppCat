@@ -102,7 +102,6 @@ enum PickerPanelInteractionPolicy {
     // the picker above fullscreen/overlay content while remaining interactive.
     static let windowLevel = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue - 1)
     static let presentationActivationPolicy = NSApplication.ActivationPolicy.accessory
-    static let deactivationSettlingDelay: TimeInterval = 0.15
     static let styleMask: NSWindow.StyleMask = [
         .fullSizeContentView,
         .borderless,
@@ -589,10 +588,9 @@ final class PickerWindowController: NSObject {
             self.presentPanelAfterDeactivation(sessionID: sessionID)
         }
         presentationWorkItem = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + PickerPanelInteractionPolicy.deactivationSettlingDelay,
-            execute: workItem
-        )
+        // No settling pause: a late reactivation re-arms the wait in `presentPanelAfterDeactivation`,
+        // and a late key resignation refocuses during the dismiss grace period.
+        DispatchQueue.main.async(execute: workItem)
     }
 
     private func cancelPendingPresentation() {
