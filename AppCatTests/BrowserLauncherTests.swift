@@ -809,6 +809,20 @@ final class BrowserLauncherTests: XCTestCase {
     }
 
     @MainActor
+    func testCandidateURLsGiveTheAppTheUnwrappedTeamsSafeLinksDestination() throws {
+        let url = try XCTUnwrap(URL(string: "https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url=https%3A%2F%2Fwww.figma.com%2Fboard%2FAbCd%2FProduct%3Fnode-id%3D0-1&locale=en-us"))
+        let app = makeApp(id: "com.figma.Desktop", urlSchemes: ["figma"])
+
+        let urls = BrowserLauncher.candidateURLs(for: url, app: app).map(\.absoluteString)
+
+        XCTAssertEqual(urls, [
+            "figma://board/AbCd/Product?node-id=0-1",
+            "https://www.figma.com/board/AbCd/Product?node-id=0-1",
+            "figma://www.figma.com/board/AbCd/Product?node-id=0-1",
+        ])
+    }
+
+    @MainActor
     func testCandidateURLsForFilesOnlyTryTheOriginalFileURL() {
         let file = URL(fileURLWithPath: "/tmp/example.romanunknownformat")
         let app = makeApp(id: "com.microsoft.VSCode", urlSchemes: ["vscode"])
