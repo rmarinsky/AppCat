@@ -281,7 +281,13 @@ final class AppActivityMonitor {
         if let completion {
             pendingWindowSnapshotCompletions.append(completion)
         }
-        guard windowEnumerationTask == nil else { return }
+        if let windowEnumerationTask {
+            // A waiting picker joins the pass in flight; awaiting it lends that pass this priority.
+            if completion != nil {
+                Task(priority: priority) { await windowEnumerationTask.value }
+            }
+            return
+        }
         let enumerateWindows = self.enumerateWindows
         let generation = lifecycleGeneration
 

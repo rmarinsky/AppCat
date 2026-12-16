@@ -60,41 +60,27 @@ final class AppDetector: Sendable {
             NSHomeDirectory() + "/Applications",
         ].map { URL(fileURLWithPath: $0) }
 
+        let mainID = Bundle.main.bundleIdentifier
+        let urls = dirs.flatMap { dir in
+            ((try? fm.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )) ?? []).filter { $0.pathExtension == "app" }
+        }
+
+        // Bundle parsing and icon rendering dominate a scan, and the launch scan holds back the
+        // link that started the app, so read the bundles on every core.
+        var detected = [InstalledApp?](repeating: nil, count: urls.count)
+        detected.withUnsafeMutableBufferPointer { slots in
+            DispatchQueue.concurrentPerform(iterations: urls.count) { index in
+                slots[index] = self.installedApp(at: urls[index], mainID: mainID)
+            }
+        }
+
         var seen: Set<String> = []
         var apps: [InstalledApp] = []
-        let mainID = Bundle.main.bundleIdentifier
-
-        for dir in dirs {
-            guard let entries = try? fm.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for url in entries where url.pathExtension == "app" {
-                guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { continue }
-                guard id != mainID, seen.insert(id).inserted else { continue }
-
-                let definition = AppDefinition.registryByID[id]
-                let finderName = fm.displayName(atPath: url.path)
-                let name = finderName.hasSuffix(".app") ? String(finderName.dropLast(4)) : finderName
-                let icon = AppIconLoader.icon(forFile: url.path)
-                let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
-                let schemes = readURLSchemes(from: url)
-
-                apps.append(InstalledApp(
-                    id: id,
-                    displayName: definition?.displayName ?? name,
-                    appURL: url,
-                    urlSchemes: schemes.isEmpty ? [definition?.urlScheme].compactMap { $0 } : schemes,
-                    hostPatterns: definition?.hostPatterns ?? [],
-                    isVisible: true,
-                    sortOrder: apps.count,
-                    isSystemApp: Self.isSystemApp(bundleID: id, appURL: url),
-                    handlesAllFiles: definition?.handlesAllFiles == true,
-                    icon: icon,
-                    version: version,
-                    detectedFormats: readFileFormats(from: url, definition: definition)
-                ))
-            }
+        for var app in detected.compactMap({ $0 }) where seen.insert(app.id).inserted {
+            app.sortOrder = apps.count
+            apps.append(app)
         }
 
         Log.apps.info("Detected \(apps.count) installed apps")
@@ -102,6 +88,30 @@ final class AppDetector: Sendable {
     }
 
     // MARK: - Private
+
+    private func installedApp(at url: URL, mainID: String?) -> InstalledApp? {
+        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, id != mainID else { return nil }
+
+        let definition = AppDefinition.registryByID[id]
+        let finderName = FileManager.default.displayName(atPath: url.path)
+        let name = finderName.hasSuffix(".app") ? String(finderName.dropLast(4)) : finderName
+        let schemes = readURLSchemes(from: url)
+
+        return InstalledApp(
+            id: id,
+            displayName: definition?.displayName ?? name,
+            appURL: url,
+            urlSchemes: schemes.isEmpty ? [definition?.urlScheme].compactMap { $0 } : schemes,
+            hostPatterns: definition?.hostPatterns ?? [],
+            isVisible: true,
+            sortOrder: 0,
+            isSystemApp: Self.isSystemApp(bundleID: id, appURL: url),
+            handlesAllFiles: definition?.handlesAllFiles == true,
+            icon: AppIconLoader.icon(forFile: url.path),
+            version: bundle.infoDictionary?["CFBundleShortVersionString"] as? String,
+            detectedFormats: readFileFormats(from: url, definition: definition)
+        )
+    }
 
     /// An app counts as Apple/system when it ships under `/System/` or carries a `com.apple.*`
     /// bundle id. These are grouped at the bottom of the Apps screen.
