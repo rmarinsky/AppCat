@@ -200,34 +200,49 @@ enum WindowEnumerator {
     /// `extraInstanceKey` and its targets carry the pid, so it is not hidden behind the first one.
     static func runningWindows() -> [String: [AppWindowTarget]] {
         guard AXIsProcessTrusted() else { return [:] }
-        var result: [String: [AppWindowTarget]] = [:]
         var seenBundleIDs = Set<String>()
+        let apps: [(pid: pid_t, bundleID: String, isExtraInstance: Bool)] = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app in
+                guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return nil }
+                return (app.processIdentifier, id, !seenBundleIDs.insert(id).inserted)
+            }
+
+        // Each app answers over its own connection, so ask them all at once: one slow app then
+        // costs its own timeout instead of adding it to every app behind it.
+        let coreGraphicsLock = NSLock()
         var coreGraphicsSnapshot = CoreGraphicsSnapshot()
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard !Task.isCancelled else { break }
-            guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { continue }
-            let isExtraInstance = !seenBundleIDs.insert(id).inserted
-            var windows = windows(
-                forPID: app.processIdentifier,
-                bundleID: id,
-                coreGraphicsWindowInfo: {
-                    coreGraphicsSnapshot.windowInfo(load: currentCoreGraphicsWindowInfo)
-                }
-            )
-            guard !windows.isEmpty else { continue }
-            if isExtraInstance {
-                windows = windows.map {
-                    AppWindowTarget(bundleID: $0.bundleID, title: $0.title, index: $0.index, pid: app.processIdentifier)
-                }
-                result[extraInstanceKey(bundleID: id, pid: app.processIdentifier)] = windows
-            } else {
-                if id == TeamsAccounts.bundleID {
+        var windowsByApp = [[AppWindowTarget]](repeating: [], count: apps.count)
+        windowsByApp.withUnsafeMutableBufferPointer { slots in
+            DispatchQueue.concurrentPerform(iterations: apps.count) { index in
+                let app = apps[index]
+                var windows = windows(
+                    forPID: app.pid,
+                    bundleID: app.bundleID,
+                    coreGraphicsWindowInfo: {
+                        coreGraphicsLock.withLock {
+                            coreGraphicsSnapshot.windowInfo(load: currentCoreGraphicsWindowInfo)
+                        }
+                    }
+                )
+                if !app.isExtraInstance, app.bundleID == TeamsAccounts.bundleID, !windows.isEmpty {
                     windows = TeamsAccounts.addingAccountTargets(
                         to: windows,
-                        accounts: TeamsAccounts.accounts(pid: app.processIdentifier)
+                        accounts: TeamsAccounts.accounts(pid: app.pid)
                     )
                 }
-                result[id] = windows
+                slots[index] = windows
+            }
+        }
+
+        var result: [String: [AppWindowTarget]] = [:]
+        for (app, windows) in zip(apps, windowsByApp) where !windows.isEmpty {
+            if app.isExtraInstance {
+                result[extraInstanceKey(bundleID: app.bundleID, pid: app.pid)] = windows.map {
+                    AppWindowTarget(bundleID: $0.bundleID, title: $0.title, index: $0.index, pid: app.pid)
+                }
+            } else {
+                result[app.bundleID] = windows
             }
         }
         return result

@@ -102,7 +102,6 @@ enum PickerPanelInteractionPolicy {
     // the picker above fullscreen/overlay content while remaining interactive.
     static let windowLevel = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue - 1)
     static let presentationActivationPolicy = NSApplication.ActivationPolicy.accessory
-    static let deactivationSettlingDelay: TimeInterval = 0.15
     static let styleMask: NSWindow.StyleMask = [
         .fullSizeContentView,
         .borderless,
@@ -209,6 +208,7 @@ final class PickerWindowController: NSObject {
     private var presentationDeactivationObserver: NSObjectProtocol?
     private var presentationWorkItem: DispatchWorkItem?
     private let dismissGraceInterval: TimeInterval = 0.12
+    private let deactivationResignGraceInterval: TimeInterval = 0.5
     private var typeAheadBuffer = ""
     private var typeAheadResetTask: Task<Void, Never>?
     private let typeAheadResetDelay: UInt64 = 900_000_000
@@ -587,12 +587,16 @@ final class PickerWindowController: NSObject {
             guard let self, sessionID == self.activeSessionID else { return }
             self.presentationWorkItem = nil
             self.presentPanelAfterDeactivation(sessionID: sessionID)
+            // The deactivation can still deliver a key resignation about 0.3 s after the panel
+            // shows. A longer grace turns it into a refocus instead of a dismissal.
+            if self.appState.isPickerVisible {
+                self.ignoreDismissUntil = Date().addingTimeInterval(self.deactivationResignGraceInterval)
+            }
         }
         presentationWorkItem = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + PickerPanelInteractionPolicy.deactivationSettlingDelay,
-            execute: workItem
-        )
+        // No settling pause: a late reactivation re-arms the wait in `presentPanelAfterDeactivation`,
+        // and a late key resignation refocuses during the grace period set above.
+        DispatchQueue.main.async(execute: workItem)
     }
 
     private func cancelPendingPresentation() {

@@ -923,7 +923,7 @@ struct PickerView: View {
                         ScrollView(.horizontal, showsIndicators: contentOverflows) {
                             LazyHStack(spacing: PickerMetrics.itemSpacing(scale: scale)) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                                    pickerCell(
+                                    PickerTile(
                                         item: item,
                                         index: index,
                                         shortcut: shortcuts[item.id],
@@ -942,12 +942,10 @@ struct PickerView: View {
                         }
                         .scrollDisabled(!contentOverflows)
                         .background(HorizontalWheelScrollBridge())
+                        .background(PickerFocusScroller(proxy: proxy, itemIDs: items.map(\.id)))
                         .frame(height: scrollHeight)
                     }
                     .frame(height: scrollHeight)
-                    .onChange(of: appState.focusedBrowserIndex) { _, _ in
-                        scrollFocusedItemIntoView(proxy: proxy, items: items)
-                    }
                 }
             }
 
@@ -990,19 +988,67 @@ struct PickerView: View {
         .padding(.horizontal, 24 * scale)
     }
 
-    @ViewBuilder
-    private func pickerCell(
-        item: PickerItem,
-        index: Int,
-        shortcut: PickerShortcut?,
-        style: PickerPresentationStyle = .routing,
-        scale: CGFloat = 1
-    ) -> some View {
+    private func compactHintBar(scale: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "option")
+                .font(.system(size: 8 * scale, weight: .medium))
+            Text("/")
+                .font(.system(size: 9 * scale))
+            Image(systemName: "shift")
+                .font(.system(size: 8 * scale, weight: .medium))
+            Text(String(localized: "+ key for private mode"))
+                .font(.system(size: 9 * scale))
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .frame(height: PickerMetrics.hintHeight(scale: scale), alignment: .center)
+    }
+
+    private func prepareInitialFocus(with items: [PickerItem]) {
+        // A pre-warmed (hidden) panel also runs onAppear; it must not reset focus or seed a
+        // stale URL-less snapshot that a later real presentation would then trust.
+        guard appState.isPickerVisible else { return }
+        if appState.pickerItemsSnapshot.isEmpty, !items.isEmpty {
+            appState.pickerItemsSnapshot = items
+        }
+        // Hold-⌥Tab drives its own focus: it presents at 0 and steps +1 before this can run, so
+        // re-deriving here would drag it back to the window the user is already in. (Today that is
+        // avoided only by pre-warm suppressing a second onAppear — this makes it explicit.)
+        guard appState.pickerInvocationSource.requiresKeyboardFocus else { return }
+        // A correction right after the panel appears must not bounce: animating it made the
+        // seeded tile and the corrected one both look selected for a moment.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            appState.focusedBrowserIndex = PickerInitialFocusPolicy.initialIndex(
+                items: appState.pickerItemsSnapshot.isEmpty ? items : appState.pickerItemsSnapshot,
+                frontmostRankKey: appState.manualPickerFrontmostKey,
+                invocationSource: appState.pickerInvocationSource
+            )
+        }
+    }
+}
+
+// MARK: - Tile
+
+/// One tile and its actions. Focus is read here, not in `PickerView`, so a focus step re-evaluates
+/// the tiles and not the whole row; `PickerCell` then skips every tile whose look did not change.
+private struct PickerTile: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.pickerCoordinator) private var pickerCoordinatorReference
+
+    let item: PickerItem
+    let index: Int
+    let shortcut: PickerShortcut?
+    let style: PickerPresentationStyle
+    let scale: CGFloat
+
+    var body: some View {
         let hasVisibleProfiles = item.browser?.profiles.contains(where: \.isVisible) == true
         let isFocused = appState.focusedBrowserIndex == index
 
         Button {
-            pickerCoordinator?.select(item, state: appState)
+            pickerCoordinatorReference.value?.select(item, state: appState)
         } label: {
             PickerCell(
                 item: item,
@@ -1028,17 +1074,17 @@ struct PickerView: View {
         .contextMenu {
             if item.app != nil {
                 Button {
-                    pickerCoordinator?.select(item, state: appState)
+                    pickerCoordinatorReference.value?.select(item, state: appState)
                 } label: {
                     Text("\(String(localized: "Open in")) \(item.displayName)")
                 }
             } else if let browser = item.browser {
                 Button(String(localized: "Open")) {
-                    pickerCoordinator?.select(item, state: appState)
+                    pickerCoordinatorReference.value?.select(item, state: appState)
                 }
                 if item.windowTarget == nil, browser.supportsPrivateMode {
                     Button(String(localized: "Open Private")) {
-                        pickerCoordinator?.select(item, mode: .privateMode, state: appState)
+                        pickerCoordinatorReference.value?.select(item, mode: .privateMode, state: appState)
                     }
                 }
                 if item.windowTarget == nil, item.profile == nil && hasVisibleProfiles {
@@ -1046,7 +1092,7 @@ struct PickerView: View {
                     Menu(String(localized: "Open with Profile")) {
                         ForEach(browser.profiles.filter(\.isVisible)) { profile in
                             Button {
-                                pickerCoordinator?.select(
+                                pickerCoordinatorReference.value?.select(
                                     PickerItem(browser: browser, profile: profile),
                                     state: appState
                                 )
@@ -1063,52 +1109,21 @@ struct PickerView: View {
             }
         }
     }
+}
 
-    private func compactHintBar(scale: CGFloat) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "option")
-                .font(.system(size: 8 * scale, weight: .medium))
-            Text("/")
-                .font(.system(size: 9 * scale))
-            Image(systemName: "shift")
-                .font(.system(size: 8 * scale, weight: .medium))
-            Text(String(localized: "+ key for private mode"))
-                .font(.system(size: 9 * scale))
-        }
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity)
-        .frame(height: PickerMetrics.hintHeight(scale: scale), alignment: .center)
-    }
+/// Keeps the focused tile in view without making `PickerView` depend on the focus index.
+private struct PickerFocusScroller: View {
+    @Environment(AppState.self) private var appState
 
-    private func scrollFocusedItemIntoView(proxy: ScrollViewProxy, items: [PickerItem]) {
-        guard items.indices.contains(appState.focusedBrowserIndex) else { return }
-        let itemID = items[appState.focusedBrowserIndex].id
-        withAnimation(.easeOut(duration: 0.12)) {
-            proxy.scrollTo(itemID, anchor: .center)
-        }
-    }
+    let proxy: ScrollViewProxy
+    let itemIDs: [String]
 
-    private func prepareInitialFocus(with items: [PickerItem]) {
-        // A pre-warmed (hidden) panel also runs onAppear; it must not reset focus or seed a
-        // stale URL-less snapshot that a later real presentation would then trust.
-        guard appState.isPickerVisible else { return }
-        if appState.pickerItemsSnapshot.isEmpty, !items.isEmpty {
-            appState.pickerItemsSnapshot = items
-        }
-        // Hold-⌥Tab drives its own focus: it presents at 0 and steps +1 before this can run, so
-        // re-deriving here would drag it back to the window the user is already in. (Today that is
-        // avoided only by pre-warm suppressing a second onAppear — this makes it explicit.)
-        guard appState.pickerInvocationSource.requiresKeyboardFocus else { return }
-        // A correction right after the panel appears must not bounce: animating it made the
-        // seeded tile and the corrected one both look selected for a moment.
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            appState.focusedBrowserIndex = PickerInitialFocusPolicy.initialIndex(
-                items: appState.pickerItemsSnapshot.isEmpty ? items : appState.pickerItemsSnapshot,
-                frontmostRankKey: appState.manualPickerFrontmostKey,
-                invocationSource: appState.pickerInvocationSource
-            )
+    var body: some View {
+        Color.clear.onChange(of: appState.focusedBrowserIndex) { _, index in
+            guard itemIDs.indices.contains(index) else { return }
+            withAnimation(.easeOut(duration: 0.12)) {
+                proxy.scrollTo(itemIDs[index], anchor: .center)
+            }
         }
     }
 }
@@ -1255,6 +1270,7 @@ struct PickerCell: View {
                 style: style,
                 scale: scale
             )
+            .equatable()
         } else if let app = item.app {
             AppCell(
                 app: app,
@@ -1267,7 +1283,44 @@ struct PickerCell: View {
                 style: style,
                 scale: scale
             )
+            .equatable()
         }
+    }
+}
+
+// MARK: - Cell equality
+
+// `InstalledApp`/`InstalledBrowser` equality leaves the icon out, and a running app can swap its
+// icon, so the cells compare it by identity.
+extension AppCell: Equatable {
+    static func == (lhs: AppCell, rhs: AppCell) -> Bool {
+        lhs.isFocused == rhs.isFocused
+            && lhs.app == rhs.app
+            && lhs.app.icon === rhs.app.icon
+            && lhs.title == rhs.title
+            && lhs.subtitle == rhs.subtitle
+            && lhs.teamsTile == rhs.teamsTile
+            && lhs.shortcut == rhs.shortcut
+            && lhs.compact == rhs.compact
+            && lhs.style == rhs.style
+            && lhs.scale == rhs.scale
+    }
+}
+
+extension BrowserCell: Equatable {
+    static func == (lhs: BrowserCell, rhs: BrowserCell) -> Bool {
+        lhs.isFocused == rhs.isFocused
+            && lhs.browser == rhs.browser
+            && lhs.browser.icon === rhs.browser.icon
+            && lhs.profile == rhs.profile
+            && lhs.title == rhs.title
+            && lhs.subtitle == rhs.subtitle
+            && lhs.shortcut == rhs.shortcut
+            && lhs.showsHotkey == rhs.showsHotkey
+            && lhs.showsProfileMenuIndicator == rhs.showsProfileMenuIndicator
+            && lhs.compact == rhs.compact
+            && lhs.style == rhs.style
+            && lhs.scale == rhs.scale
     }
 }
 

@@ -97,17 +97,18 @@ monitor on the first click while AppCat remains inactive.
 ### Activation lifecycle and LaunchServices settling
 
 AppCat switches to `.accessory` before presentation. If LaunchServices activated AppCat to deliver
-a URL/file, presentation waits for `NSApplication.didResignActiveNotification` and a 150 ms settling
-interval before ordering and focusing the panel.
+a URL/file, presentation waits for `NSApplication.didResignActiveNotification`, then orders and
+focuses the panel on the next main-queue turn.
 
-The settling interval is not a cosmetic delay. A controlled link test showed that ordering
-immediately after the first inactive observation still left a pending AppKit deactivation. Roughly
-0.3 seconds later it produced `windowDidResignKey` and closed the picker. Waiting for the resign event
-and the same interval proven by the isolated fixture removes that race.
+A controlled link test showed that ordering immediately after the first inactive observation can
+still leave a pending AppKit deactivation. Roughly 0.3 seconds later it produced
+`windowDidResignKey` and closed the picker. An earlier version waited a 150 ms settling interval to
+avoid that; it fired on every link open and cost 150 ms each time. The panel now shows at once and a
+0.5 s dismiss grace after such a presentation turns that late resignation into a refocus.
 
 Pending presentation work is cancelled on a replacement `show()` or `close()`. A second URL received
 while the panel is reused therefore starts a fresh snapshot and presentation lifecycle.
-If LaunchServices reactivates AppCat during the settling interval, the controller re-arms the
+If LaunchServices reactivates AppCat before the panel is presented, the controller re-arms the
 deactivation observer and repeats the cycle instead of leaving the picker session visible in state
 but unordered on screen.
 
