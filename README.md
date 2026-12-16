@@ -15,6 +15,7 @@ Stop launching the wrong browser profile, stop dragging files onto Dock icons, a
 ![macOS](https://img.shields.io/badge/macOS-14.0+-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Swift](https://img.shields.io/badge/Swift-5.9+-orange)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rmarinsky/AppCat/badge)](https://scorecard.dev/viewer/?uri=github.com/rmarinsky/AppCat)
 [![Made in Ukraine](https://img.shields.io/badge/made_in-ukraine-ffd700.svg?labelColor=0057b7)](https://stand-with-ukraine.pp.ua)
 
 ---
