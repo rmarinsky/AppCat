@@ -400,6 +400,9 @@ final class BrowserLauncher {
 
     static func candidateURLs(for url: URL, app: InstalledApp, sourceBundleIDs: Set<String> = []) -> [URL] {
         guard AppDefinition.allowsNativeApp(for: url, targetBundleID: app.id, sourceBundleIDs: sourceBundleIDs) else { return [] }
+        // A native app cannot follow a wrapper (Teams Safe Links, Slack redirect): give it the destination.
+        let destination = url.isFileURL ? url : URLUnwrapper.unwrap(url)
+        let url = ["http", "https"].contains(destination.scheme?.lowercased() ?? "") ? destination : url
         var urls: [URL] = []
         if !url.isFileURL,
            let definition = AppDefinition.registryByID[app.id],
