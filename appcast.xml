@@ -316,5 +316,17 @@
       length="4607135"
       type="application/octet-stream" />
   </item>
+      <item>
+    <title>Version 2.11.1</title>
+    <pubDate>Wed, 16 Dec 2026 15:04:19 +0000</pubDate>
+    <sparkle:version>241</sparkle:version>
+    <sparkle:shortVersionString>2.11.1</sparkle:shortVersionString>
+    <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+    <enclosure
+      url="https://github.com/rmarinsky/AppCat/releases/download/v2.11.1/AppCat-2.11.1.dmg"
+      sparkle:edSignature="AW7JINjV/JN0kRGs3KgCmHNUgoaLNLa85jh791bl3c57vSqXYpvyfaD9GHjszl2jVbIgWEVjTMmsaVcFCnjgAw=="
+      length="4626364"
+      type="application/octet-stream" />
+  </item>
   </channel>
 </rss>
