@@ -171,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyDown(for: .openPickerManually) { [weak self] in
             guard let self, self.appState.pickerActivationMode == .toggleShortcut else { return }
             self.openPickerManually(source: .toggleShortcut)
+            self.pickerActivationListener.beginToggleRepeatWithoutEventTap()
         }
         KeyboardShortcuts.onKeyUp(for: .reopenLastPicker) { [weak self] in
             guard let self, let last = self.appState.lastOpenedURL else { return }

@@ -822,6 +822,29 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(repeats, 2, "a lost or real key up ends the repeat")
     }
 
+    func testHotKeyFallbackRepeatsWhileTheShortcutIsHeld() {
+        let listener = PickerActivationListener()
+        var repeats = 0
+        var isDown = true
+        listener.onToggleShortcutRepeat = { repeats += 1 }
+        listener.isToggleShortcutDown = { _ in isDown }
+        listener.configureForDirectHandleTesting(settings: PickerActivationSettings(
+            mode: .toggleShortcut,
+            serviceKey: .off,
+            serviceTapCount: .two,
+            serviceTapInterval: 0.45,
+            toggleShortcut: PickerToggleShortcut(keyCode: 48, modifiers: [.maskAlternate])
+        ))
+        defer { listener.stop() }
+
+        listener.beginToggleRepeatWithoutEventTap()
+        listener.toggleRepeatTick()
+        XCTAssertEqual(repeats, 1)
+        isDown = false
+        listener.toggleRepeatTick()
+        XCTAssertEqual(repeats, 1, "the repeat stops once the keys are released")
+    }
+
     func testToggleShortcutIgnoresNonMatchingModifiers() throws {
         let listener = PickerActivationListener()
         listener.onToggleShortcut = { XCTFail("⌥⌘Tab must not trigger an ⌥Tab shortcut") }

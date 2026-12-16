@@ -248,6 +248,14 @@ final class PickerActivationListener {
         return true
     }
 
+    /// The Carbon hot key fallback (no Input Monitoring, so no tap) reports only the first key down.
+    /// It starts the same repeat here; the tick polls the keyboard and stops on release.
+    func beginToggleRepeatWithoutEventTap() {
+        guard eventTap == nil, activeToggleShortcut != nil else { return }
+        toggleArmed = true
+        startHoldTabRepeat { $0.toggleRepeatTick() }
+    }
+
     /// One repeat step while the toggle shortcut stays held. Stops itself if the key up was lost.
     func toggleRepeatTick() {
         guard toggleArmed, let shortcut = activeToggleShortcut, isToggleShortcutDown(shortcut) else {
