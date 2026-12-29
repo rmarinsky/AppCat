@@ -4,6 +4,49 @@ import XCTest
 
 final class BrowserLauncherTests: XCTestCase {
     @MainActor
+    func testLibreWolfOptionRoutesEachURLPrivatelyAndPlainDigitOpensNormally() throws {
+        let browser = try libreWolf()
+        let urls = [URL(string: "https://example.org/a?q=b&c=d#test")!, URL(string: "https://example.org/b")!]
+        let world = FakeBrowserLauncherWorld()
+        let launcher = BrowserLauncher(dependencies: world.dependencies())
+        let mode = PickerShortcutOpenPolicy.mode(for: [.option], invocationSource: .linkRouting)
+        launcher.open(urls: urls, with: browser, mode: mode)
+        XCTAssertEqual(world.executableRuns.map(\.arguments), urls.map { ["-private-window", $0.absoluteString] })
+        XCTAssertTrue(world.openedURLs.isEmpty)
+        let plain = PickerShortcutOpenPolicy.mode(for: [], invocationSource: .linkRouting)
+        launcher.open(urls: urls, with: browser, mode: plain)
+        XCTAssertEqual(world.openedURLs.first?.urls, urls)
+        XCTAssertEqual(world.executableRuns.count, 2)
+    }
+
+    @MainActor
+    func testLibreWolfPrivateFailureDoesNotOpenNormally() throws {
+        var browser = try libreWolf()
+        let world = FakeBrowserLauncherWorld()
+        var dependencies = world.dependencies()
+        dependencies.runExecutable = { _, _ in throw CocoaError(.fileNoSuchFile) }
+        let launcher = BrowserLauncher(dependencies: dependencies)
+        let url = URL(string: "https://example.org/")!
+        var results = [Bool]()
+        launcher.open(urls: [url], with: browser, mode: .privateMode) { results.append($0) }
+        browser.privateModeArgs = nil
+        launcher.open(urls: [url], with: browser, mode: .privateMode) { results.append($0) }
+        XCTAssertEqual(results, [false, false])
+        XCTAssertTrue(world.openedURLs.isEmpty)
+    }
+
+    private func libreWolf() throws -> InstalledBrowser {
+        let definition = try XCTUnwrap(BrowserDefinition.registry["org.mozilla.librewolf"])
+        XCTAssertTrue(definition.supportsPrivateMode)
+        return InstalledBrowser(
+            id: definition.bundleID, displayName: definition.displayName,
+            appURL: URL(fileURLWithPath: "/Applications/LibreWolf.app"),
+            isVisible: true, sortOrder: 0, supportsPrivateMode: definition.supportsPrivateMode,
+            privateModeArgs: definition.privateModeArgs
+        )
+    }
+
+    @MainActor
     func testBufferedRequestsKeepBothURLsAndAllSenderRestrictions() throws {
         let first = try XCTUnwrap(URL(string: "https://www.figma.com/design/First/One"))
         let second = try XCTUnwrap(URL(string: "https://www.figma.com/design/Second/Two"))
