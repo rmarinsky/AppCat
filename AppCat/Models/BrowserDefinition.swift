@@ -16,6 +16,8 @@ struct BrowserDefinition {
         privateModeArgs != nil
     }
 
+    static let libreWolfID = "org.mozilla.librewolf"
+
     static let registry: [String: BrowserDefinition] = {
         let browsers: [BrowserDefinition] = [
             BrowserDefinition(
@@ -52,6 +54,13 @@ struct BrowserDefinition {
                 privateModeArgs: ["-private-window"],
                 profileDataPath: "Firefox",
                 profileType: .firefox
+            ),
+            BrowserDefinition(
+                bundleID: libreWolfID,
+                displayName: "LibreWolf",
+                privateModeArgs: ["-private-window"],
+                profileDataPath: nil,
+                profileType: nil
             ),
             BrowserDefinition(
                 bundleID: "org.mozilla.nightly",

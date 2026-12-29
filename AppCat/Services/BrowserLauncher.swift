@@ -207,7 +207,12 @@ final class BrowserLauncher {
         browser: InstalledBrowser,
         completion: @escaping @MainActor (Bool) -> Void
     ) {
-        guard let args = browser.privateModeArgs else {
+        let isLibreWolf = browser.id == BrowserDefinition.libreWolfID
+        guard let args = browser.privateModeArgs, !args.isEmpty else {
+            if isLibreWolf {
+                completion(false)
+                return
+            }
             // Fallback to normal open if no private mode support
             openNormal(urls: urls, browser: browser, inBackground: false, completion: completion)
             return
@@ -219,12 +224,24 @@ final class BrowserLauncher {
             .path
 
         do {
-            try dependencies.runExecutable(executablePath, args + urls.map(\.absoluteString))
+            if isLibreWolf {
+                // LibreWolf consumes only one URL per -private-window invocation.
+                for url in urls {
+                    try dependencies.runExecutable(executablePath, args + [url.absoluteString])
+                }
+            } else {
+                try dependencies.runExecutable(executablePath, args + urls.map(\.absoluteString))
+            }
             Log.browser.info("Opened \(urls.count) URL(s) with \(browser.displayName) in private mode")
             activateRunningApp(bundleID: browser.id)
             completion(true)
         } catch {
             Log.browser.error("Failed to open private mode for \(browser.displayName): \(error.localizedDescription)")
+            // Never retry a private LibreWolf request in a regular window.
+            if isLibreWolf {
+                completion(false)
+                return
+            }
             // Fallback to normal open
             openNormal(urls: urls, browser: browser, inBackground: false, completion: completion)
         }
