@@ -116,7 +116,7 @@ Hold-to-switch is deliberately different: hold `Option`, use `Tab` / `Shift+Tab`
 
 ## 🔍 Detection
 
-**Browsers** (~24, detected live): Safari, Chrome (+ Canary/Testing), Firefox (+ Nightly/Dev), Arc, Edge, Brave, Opera, Vivaldi, Chromium, Orion, Zen, Waterfox, SigmaOS, GNOME Web, Tor Browser, Whale, Yandex, and more.
+**Browsers** (~24, detected live): Safari, Chrome (+ Canary/Testing), Firefox (+ Nightly/Dev), LibreWolf (Option + picker number for private links), Arc, Edge, Brave, Opera, Vivaldi, Chromium, Orion, Zen, Waterfox, SigmaOS, GNOME Web, Tor Browser, Whale, Yandex, and more.
 
 **Profiles:** Chromium profiles (from `Local State`) and Firefox profiles (from `profiles.ini`) appear as separate picker entries, each with its own optional hotkey and visibility.
 
